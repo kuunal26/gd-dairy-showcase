@@ -1,0 +1,237 @@
+@import url('https://fonts.googleapis.com/css2?family=Barlow:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Mukta:wght@400;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --c-blue: #137A3B;
+  --c-pale: #E7F7DC;
+  --c-ink: #0C2B1C;
+  --c-muted: #4D6558;
+  --c-line: #E3EAD7;
+  --c-canvas: #FBF9EE;
+  --c-white: #FFFFFF;
+  --c-green: #176B49;
+  --c-red: #A52939;
+
+  --brand: #137A3B;
+  --brand-light: #E7F7DC;
+
+  /* Industrial GDBIOGAS Clean Energy Palette */
+  --carbon-bg: #12161c;
+  --carbon-card: #19202a;
+  --carbon-elevated: #202835;
+  --carbon-border: #2e3745;
+  --carbon-muted: #222933;
+  --carbon-muted-fg: #8a96a4;
+  --cyan-pressure: #06c4f0;
+  --amber-thermal: #fbb315;
+  --green-biofuel: #19be6b;
+}
+
+.font-barlow {
+  font-family: 'Barlow', -apple-system, BlinkMacSystemFont, sans-serif !important;
+}
+
+.font-mono, .font-plex {
+  font-family: 'IBM Plex Mono', monospace !important;
+}
+
+* {
+  font-family: 'Plus Jakarta Sans', 'Mukta', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  letter-spacing: -0.01em;
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background-color: #E7F7DC;
+  color: #137A3B;
+}
+
+body {
+  background-color: #EEF3F8;
+  color: #0C2B1C;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Hide scrollbars for clean carousel browsing */
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Smooth page transitions & micro-interactions */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.18s ease-out forwards;
+}
+
+/* Mobile-first: cap the width at phone size and center on desktop */
+.app-shell {
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+  max-width: 430px;
+  min-height: 100vh;
+  background-color: #FBF9EE;
+  position: relative;
+  box-shadow: 0 0 40px rgba(16, 28, 41, 0.05);
+}
+
+@media (max-width: 430px) {
+  .app-shell {
+    box-shadow: none;
+  }
+}
+
+/* Baseline Card (18px radius, 1px line border, pure white background) */
+.card-baseline {
+  background-color: #FFFFFF;
+  border: 1px solid #E3EAD7;
+  border-radius: 18px;
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+/* Baseline Pill Buttons (28px radius, 49px min height) */
+.btn-pill {
+  width: 100%;
+  min-height: 49px;
+  border-radius: 28px;
+  font-weight: 600;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+
+.btn-primary {
+  background-color: #137A3B;
+  color: #FFFFFF;
+  border: none;
+}
+.btn-primary:hover {
+  background-color: #0F6230;
+  transform: translateY(-1px);
+}
+.btn-primary:active {
+  transform: translateY(0);
+  opacity: 0.85;
+}
+
+.btn-secondary {
+  background-color: #E7F7DC;
+  color: #137A3B;
+  border: none;
+}
+.btn-secondary:hover {
+  background-color: #DBF2CC;
+}
+.btn-secondary:active {
+  opacity: 0.85;
+}
+
+/* Baseline Choice Chips (24px radius, 40px min height) */
+.chip-baseline {
+  background-color: #E7F7DC;
+  color: #137A3B;
+  border-radius: 24px;
+  min-height: 40px;
+  padding-left: 14px;
+  padding-right: 14px;
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  cursor: pointer;
+  border: none;
+}
+.chip-baseline.selected {
+  background-color: #137A3B;
+  color: #FFFFFF;
+}
+
+/* Baseline Input Field (12px radius, #B7C7D4 border) */
+.field-box {
+  background-color: #FFFFFF;
+  border: 1px solid #B7C7D4;
+  border-radius: 12px;
+  min-height: 48px;
+  padding-left: 13px;
+  padding-right: 13px;
+  font-size: 14px;
+  color: #0C2B1C;
+  outline: none;
+  transition: border-color 0.2s;
+  width: 100%;
+}
+.field-box:focus {
+  border-color: #137A3B;
+}
+.field-box::placeholder {
+  color: #4D6558;
+  opacity: 0.8;
+}
+
+.input-field {
+  @apply field-box;
+}
+
+/* ───────── Fresh theme: display type and motion ───────── */
+h1, h2, .gd-display, .gd-display * {
+  font-family: 'Bricolage Grotesque', 'Mukta', 'Plus Jakarta Sans', sans-serif;
+}
+
+@keyframes scaleIn { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
+@keyframes slideRight { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes gdDrift { from { transform: scale(1.06) translate3d(0, 0, 0); } to { transform: scale(1.18) translate3d(-2.5%, -1.5%, 0); } }
+@keyframes gdBob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-16px) rotate(4deg); } }
+@keyframes gdRise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes gdShine { from { background-position: 200% 0; } to { background-position: -100% 0; } }
+
+.animate-scaleIn { animation: scaleIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.animate-slideRight { animation: slideRight 0.28s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+.gd-drift { animation: gdDrift 22s ease-in-out infinite alternate; }
+.gd-bob { animation: gdBob 6s ease-in-out infinite; }
+.gd-rise { animation: gdRise 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* Primary call to action: a slow light sweep. */
+.gd-cta {
+  background-image: linear-gradient(110deg, transparent 38%, rgba(255, 255, 255, 0.35) 50%, transparent 62%);
+  background-size: 250% 100%;
+  animation: gdShine 3.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gd-drift, .gd-bob, .gd-rise, .gd-cta, .animate-scaleIn, .animate-slideRight { animation: none !important; }
+}
+
+h1 *, h2 * { font-family: inherit; }
+/* iOS zooms into inputs under 16px. */
+@media (max-width: 640px) { input, textarea, select { font-size: 16px !important; } }
+
+/* reCAPTCHA's floating badge would cover the bottom menu; the note on the sign-in screen and privacy page replaces it. */
+.grecaptcha-badge { visibility: hidden; }

@@ -1,0 +1,26 @@
+{
+  "name": "milk-distribution-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "dev:admin": "npm run dev --workspace=@milk-dist/admin-web",
+    "dev:customer": "npm run start --workspace=@milk-dist/customer-mobile",
+    "dev:rider": "npm run start --workspace=@milk-dist/rider-mobile",
+    "dev:picker": "npm run start --workspace=@milk-dist/picker-mobile",
+    "dev:super": "npm run start --workspace=@milk-dist/super-mobile",
+    "dev:web": "npm run dev --workspace=@milk-dist/web-app"
+  },
+  "devDependencies": {
+    "@types/react-native": "^0.72.8",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

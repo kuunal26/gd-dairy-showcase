@@ -1,0 +1,1936 @@
+rules_version = '2';
+
+// ============================================================================
+// GD Dairy & GD Gramshakti FPC - Cloud Firestore Security Rules (Prototype)
+// ============================================================================
+//
+// Assumed Data Model
+// ==================
+//
+// Collection: staff_roles
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - authUid: string (optional, must equal {uid} if present)
+//   - staffDocId: string (1..128 chars) - canonical ID in staff_credentials
+//   - role: string ('WAREHOUSE'|'RIDER'|'TRANSPORTER'|'SUPPLIER'|'MARKETING'|'OPS'|'ADMIN')
+//   - phone: string (optional, <= 20 chars)
+//   - e164Phone: string (optional, <= 20 chars)
+//   - authEmail: string (optional, <= 150 chars)
+//   - isActive: bool
+//   - updatedAt: string|timestamp (optional)
+//
+// Collection: products
+// Document ID: {productId}
+// Fields:
+//   - id: string (<= 80, == {productId}), name: string (1..120), category: string,
+//     price: number (0..100000), unit: string (1..40), fat/snf/badge: optional string,
+//     description: string (<= 1000), inStock: bool, availableForSubscription: optional bool,
+//     availableForInstant: optional bool, estimatedMinutes: optional number
+//
+// Collection: referral_codes
+// Document ID: {code}
+// Fields:
+//   - code: string (== {code}), staffId: string, affiliateName: string,
+//     role: string, active: bool, updatedAt: string|timestamp
+//
+// Collection: collateral_certificates
+// Document ID: {certId}
+// Fields:
+//   - Redacted public verification data only (NO PII).
+//   - certificateNo, applicationId, investorNameMasked, tier, amount, allocatedAcreage,
+//     surveyNumber, mortgageDeedNumber, subRegistrarOffice, mutationOrderNo,
+//     mutationStatus, collateralValueFormatted, status, updatedAt
+//
+// Collection: farmer_application_status
+// Document ID: {appId}
+// Fields:
+//   - Redacted tracking status mirror (NO PII such as mobile/phone/email/PAN/Aadhaar/bank).
+//   - applicationId (required, == {appId}), applicationStatus (required, 'SUBMITTED' on create),
+//     verificationStatus, maskedName, village, taluka, supplyLpd, createdAt (required), updatedAt
+//
+// Collection: users
+// Document ID: {userId} (Firebase Auth UID)
+// Fields:
+//   - id, uid (optional, == {userId}, immutable), name, phone, email, role ('CUSTOMER' on create; immutable),
+//     walletBalance (0 on create; immutable on update for non-admin), coins (forbidden on create; immutable on update),
+//     address (map), addresses (list <= 5), meta (map), hasCompletedOnboarding (bool),
+//     authProvider, photoURL, referralCode, referredBy, createdAt (immutable), updatedAt
+//
+// Collection: wallet_transactions
+// Document ID: {txnId} ('cf_<paymentId>' for CREDIT)
+// Fields (immutable ledger for customers):
+//   - id (== {txnId}), customerId (== request.auth.uid), type ('CREDIT'|'DEBIT'),
+//     amount (number, > 0 && <= 50000), description (1..300 chars),
+//     balanceAfter (number >= 0), timestamp (string|timestamp), paymentId (required non-SIM for CREDIT)
+//
+// Collection: orders
+// Document ID: {orderId}
+// Fields:
+//   - id, orderNumber, customerId (== request.auth.uid on create, immutable), customerName, phone,
+//     deliveryAddress (map), address, slot, items (list 1..15), lines (list <= 15), itemCount,
+//     totalAmount (> 0 && <= 100000), paymentMethod ('WALLET'|'UPI_CASHFREE'|'COD' on create, immutable),
+//     paymentStatus ('PAID'|'PENDING'; WALLET, PENDING, or UPI_CASHFREE+PAID with non-SIM paymentReference on create; customer update PENDING->PAID only;
+//       a cash on delivery order is PENDING until the server marks it PAID when the rider delivers it),
+//     paymentReference, paymentId, razorpayOrderId, razorpayPaymentId,
+//     orderStatus, status, deliveryType, estimatedDeliveryTime, etaMinutes, packed, packedAt,
+//     acceptedAt, assignedRider*, riderLocation, hubLocation, customerLocation, otpCode,
+//     deliveryCode, deliveryCodeVerified, proofPhotoUrl, gpsCoordinates, failureReason,
+//     lat, lng, createdAt (immutable), updatedAt, deliveredAt
+//   Staff can never add, change or remove otpCode, deliveryCode or deliveryCodeVerified. New orders have no
+//   otpCode: the doorstep code lives in order_secrets/{orderId}, which riders cannot read.
+//   Riders see only orders assigned to them, or packed orders nobody has taken yet.
+//
+// Collection: order_secrets
+// Document ID: {orderId}. Fields: orderId, customerId, code, createdAt. Written only by the server.
+// Read by the customer who ordered (and the admin).
+//
+// Collection: catalog (document published)
+// The live price list: version, publishedAt, publishedBy, note, products{id: {available, packs[{unit, price, available}]}}.
+// Written and read by the server only (the app gets it from /api/catalog).
+//
+// Collection: catalog_history
+// Document ID: {version}. Every published price list (same fields as catalog/published, plus kind, restoredFrom,
+// changeCount, changes[]). Written by the server only; read by the admin only.
+//
+// Collection: subscriptions
+// Document ID: {subId} ('sub_<uid>')
+// Fields:
+//   - id, customerId (== request.auth.uid, immutable), customerName, phone, society, flat,
+//     product, quantity, slot, schedule, morningCowLiters, morningBuffLiters,
+//     eveningCowLiters, eveningBuffLiters, status ('ACTIVE'|'PAUSED'|'CANCELLED'),
+//     frequency ('DAILY'|'ALTERNATE_DAYS'|'WEEKDAYS'), pausedDates (list <= 31), updatedAt
+//
+// Collection: staff_credentials
+// Document ID: {staffId}
+// Fields:
+//   - Admin-managed staff directory & onboarding metadata (never stores password).
+//   - Protected fields immutable to staff owner: role, isActive, status, depositWaived*, feeWaived*,
+//     referralCode, authUid, authEmail, e164Phone, totalCommission, commissionRate, salaryOrRate, password
+//
+// Collection: marketing_registrations
+// Document ID: {regId} ('ba_<10-digit-phone>')
+// Fields:
+//   - id, staffId, name, phone, referralCode, upiId, termsAccepted, termsAcceptedAt, termsVersion,
+//     signatureText, registrationFeePaid, registrationFeeAmount, registrationOrderId,
+//     registrationCfOrderId, registrationPaidAt, feeWaived*, depositWaived*,
+//     pendingOrderId, pendingSignatureText, pendingUpiId, pendingCreatedAt, paymentStatus, updatedAt
+//
+// Collection: marketing_leads
+// Document ID: {leadId}
+// Fields:
+//   - id, staffId (== myStaffDocId(), immutable), staffName, staffPhone, referralCode,
+//     customerName, customerPhone, societyOrArea, source, status ('NEW'|'CONTACTED' on create),
+//     monthlySubscribed, subscriptionPlan, commissionCredited, commissionAmount,
+//     notes, lastContactedAt, createdAt (immutable), updatedAt
+//
+// Collection: referrals
+// Document ID: {refId}
+// Fields:
+//   - id, referrerId (== request.auth.uid on create), referrerName, referrerPhone,
+//     consumerName, consumerPhone, pointsEarned, rewardAmount (0..100),
+//     status ('PENDING' on user create), createdAt, date, updatedAt
+//
+// Operational Collections:
+//   - riders/{id}, warehouse_batches/{id}, warehouse_wastage/{id}, daily_routes/{id}
+//     (Admin or active WAREHOUSE / OPS / RIDER)
+//   - warehouse_managers/{id} (Read: Admin or active WAREHOUSE / OPS; Write: Admin only)
+//   - transport_trips/{id}, transporter_profiles/{id}
+//     (Admin or active TRANSPORTER / WAREHOUSE / OPS)
+//   - supplier_entries/{id}, supplier_profiles/{id}
+//     (Admin or active SUPPLIER / WAREHOUSE / OPS)
+//
+// Collection: supportTickets
+// Document ID: {ticketId}
+// Fields:
+//   - id, ticketNumber, customerId (== request.auth.uid on create), customerName, customerPhone,
+//     category, orderId, orderDetails, photoUrl (<= 500KB valid URL/data:image), message,
+//     rating, status ('OPEN'|'PENDING'|'SUBMITTED' on customer create), adminNotes, createdAt, updatedAt
+//
+// Collections: investors/{invId}, collateralRecords/{recId}
+//   - Admin or verified owner (doc ID == uid, uid field == uid, or verified email match); Write: Admin only
+//
+// Collection: investorApplications/{appId}
+//   - Public create with strict validation (applicationId == appId, status == 'SUBMITTED',
+//     applicantName >= 2 chars, proposedAmount > 0, optional uid == auth.uid); Update/Delete: Admin only
+//
+// Collection: farmerApplications/{appId}
+//   - Public create with strict validation (applicationId == appId, status == 'SUBMITTED',
+//     verificationStatus == 'PENDING', mobile is string); Read/Update/Delete: Admin only
+//
+// Collections: investorInquiries/{id}, pre_registrations/{id}
+//   - Public create with bounded keys (<= 20) & bounded string lengths; Read/Update/Delete: Admin only
+//
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========================================================================
+    // Core Identity, Role & Generic Validation Helpers
+    // ========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isSignedIn() {
+      return isAuthenticated();
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isSignedIn() && 'uid' in resource.data && resource.data.uid == request.auth.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == null ||
+        (isSignedIn() && request.resource.data.uid == request.auth.uid);
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        ('uid' in resource.data && request.resource.data.uid == resource.data.uid);
+    }
+
+    // Single administrator. Keep in step with src/lib/adminIdentity.ts.
+    function isAdmin() {
+      return isSignedIn() &&
+        'email' in request.auth.token &&
+        request.auth.token.email == 'owner@example.com' &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true;
+    }
+
+    function staffRoleDoc() {
+      return /databases/$(database)/documents/staff_roles/$(request.auth.uid);
+    }
+
+    function hasActiveRole(roles) {
+      return isSignedIn() &&
+        exists(staffRoleDoc()) &&
+        'isActive' in get(staffRoleDoc()).data &&
+        get(staffRoleDoc()).data.isActive == true &&
+        'role' in get(staffRoleDoc()).data &&
+        get(staffRoleDoc()).data.role in roles;
+    }
+
+    function hasMyStaffDocId() {
+      return exists(staffRoleDoc()) &&
+        'staffDocId' in get(staffRoleDoc()).data &&
+        get(staffRoleDoc()).data.staffDocId is string &&
+        get(staffRoleDoc()).data.staffDocId.size() > 0;
+    }
+
+    function myStaffDocId() {
+      return get(staffRoleDoc()).data.staffDocId;
+    }
+
+    function isStaffOwner(data) {
+      return isSignedIn() && (
+        ('authUid' in data &&
+         data.authUid is string &&
+         data.authUid == request.auth.uid) ||
+        ('authEmail' in data &&
+         data.authEmail is string &&
+         'email' in request.auth.token &&
+         request.auth.token.email != null &&
+         data.authEmail == request.auth.token.email) ||
+        ('e164Phone' in data &&
+         data.e164Phone is string &&
+         'phone_number' in request.auth.token &&
+         request.auth.token.phone_number != null &&
+         data.e164Phone == request.auth.token.phone_number)
+      );
+    }
+
+    function isMarketingStaffEmail() {
+      return isSignedIn() &&
+        'email' in request.auth.token &&
+        request.auth.token.email != null &&
+        request.auth.token.email.matches('^[6-9][0-9]{9}@staff\\.gddairy\\.in$');
+    }
+
+    function myStaffPhoneRegId() {
+      return 'ba_' + request.auth.token.email.split('@')[0];
+    }
+
+    function isMarketingStaffPhone() {
+      return isSignedIn() &&
+        'phone_number' in request.auth.token &&
+        request.auth.token.phone_number != null &&
+        request.auth.token.phone_number is string &&
+        request.auth.token.phone_number.matches('^\\+91[6-9][0-9]{9}$');
+    }
+
+    function isMyMarketingRegId(regId) {
+      return (isMarketingStaffEmail() && regId == myStaffPhoneRegId()) ||
+        (isMarketingStaffPhone() && regId == ('ba_' + request.auth.token.phone_number[3:13]));
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidOptionalStringIn(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        (data[field] is string &&
+         data[field].size() >= minLen &&
+         data[field].size() <= maxLen);
+    }
+
+    function isValidNullableStringIn(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalBoolIn(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isValidOptionalNumberIn(data, field, minVal, maxVal) {
+      return !(field in data) ||
+        (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidNullableNumberIn(data, field, minVal, maxVal) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidTimestampOrIsoIn(data, field) {
+      return !(field in data) ||
+        data[field] is timestamp ||
+        (data[field] is string && data[field].size() <= 64);
+    }
+
+    function isValidNullableTimestampOrIsoIn(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        data[field] is timestamp ||
+        (data[field] is string && data[field].size() <= 64);
+    }
+
+    function isValidPhotoOrUrl(val) {
+      return val is string &&
+        val.size() <= 500000 &&
+        (val.matches('^https://.*') ||
+         val.matches('^http://.*') ||
+         val.matches('^data:image/(jpeg|jpg|png|webp|gif);base64,.*'));
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 150 &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    function isValidAddressMap(addr) {
+      return addr is map &&
+        addr.keys().hasOnly([
+          'id', 'label', 'isDefault', 'city', 'area', 'pincode', 'society',
+          'wing', 'flat', 'flatNo', 'floor', 'landmark', 'hasLift',
+          'deliveryPreference', 'deliverySlot', 'specialInstructions',
+          'coordinates', 'formatted', 'lat', 'lng'
+        ]) &&
+        isValidOptionalStringIn(addr, 'id', 0, 128) &&
+        isValidOptionalStringIn(addr, 'label', 0, 32) &&
+        isValidOptionalBoolIn(addr, 'isDefault') &&
+        isValidOptionalStringIn(addr, 'city', 0, 80) &&
+        isValidOptionalStringIn(addr, 'area', 0, 120) &&
+        isValidOptionalStringIn(addr, 'pincode', 0, 16) &&
+        isValidOptionalStringIn(addr, 'society', 0, 200) &&
+        isValidOptionalStringIn(addr, 'wing', 0, 40) &&
+        isValidOptionalStringIn(addr, 'flat', 0, 40) &&
+        isValidOptionalStringIn(addr, 'flatNo', 0, 40) &&
+        isValidOptionalStringIn(addr, 'floor', 0, 24) &&
+        isValidOptionalStringIn(addr, 'landmark', 0, 200) &&
+        isValidOptionalBoolIn(addr, 'hasLift') &&
+        isValidOptionalStringIn(addr, 'deliveryPreference', 0, 40) &&
+        isValidOptionalStringIn(addr, 'deliverySlot', 0, 40) &&
+        isValidOptionalStringIn(addr, 'specialInstructions', 0, 500) &&
+        isValidOptionalStringIn(addr, 'formatted', 0, 500) &&
+        isValidOptionalNumberIn(addr, 'lat', -90, 90) &&
+        isValidOptionalNumberIn(addr, 'lng', -180, 180) &&
+        (!('coordinates' in addr) || addr.coordinates == null ||
+          (addr.coordinates is map && addr.coordinates.keys().hasOnly(['lat', 'lng', 'accuracy']) &&
+           isValidOptionalNumberIn(addr.coordinates, 'lat', -90, 90) &&
+           isValidOptionalNumberIn(addr.coordinates, 'lng', -180, 180) &&
+           isValidOptionalNumberIn(addr.coordinates, 'accuracy', 0, 100000)));
+    }
+
+    // Lighter check for the address on a user profile: the per-field version pushed the user rule past
+    // Firestore's 1,000-expression limit, so signups with a GPS pin were refused and the address was lost.
+    function isValidProfileAddress(addr) {
+      return addr is map &&
+        addr.keys().hasOnly([
+          'id', 'label', 'isDefault', 'city', 'area', 'pincode', 'society',
+          'wing', 'flat', 'flatNo', 'floor', 'landmark', 'hasLift',
+          'deliveryPreference', 'deliverySlot', 'specialInstructions',
+          'coordinates', 'formatted', 'lat', 'lng'
+        ]) &&
+        isValidOptionalStringIn(addr, 'formatted', 0, 500) &&
+        isValidOptionalStringIn(addr, 'society', 0, 500) &&
+        (!('coordinates' in addr) || addr.coordinates == null || addr.coordinates is map);
+    }
+
+    function isValidAddressList(addrs) {
+      return isValidList(addrs, 5) &&
+        (addrs.size() < 1 || isValidAddressMap(addrs[0])) &&
+        (addrs.size() < 2 || isValidAddressMap(addrs[1])) &&
+        (addrs.size() < 3 || isValidAddressMap(addrs[2])) &&
+        (addrs.size() < 4 || isValidAddressMap(addrs[3])) &&
+        (addrs.size() < 5 || isValidAddressMap(addrs[4]));
+    }
+
+    function isValidUserMeta(meta) {
+      return meta is map &&
+        meta.keys().hasOnly(['referralCode', 'upiId', 'facility', 'salaryOrRate', 'authUid']) &&
+        isValidOptionalStringIn(meta, 'referralCode', 0, 32) &&
+        isValidOptionalStringIn(meta, 'upiId', 0, 100) &&
+        isValidOptionalStringIn(meta, 'facility', 0, 200) &&
+        isValidOptionalStringIn(meta, 'salaryOrRate', 0, 120) &&
+        isValidOptionalStringIn(meta, 'authUid', 0, 128);
+    }
+
+    function isValidLatLngMap(loc) {
+      return loc is map &&
+        loc.keys().hasOnly(['lat', 'lng', 'name', 'area', 'address', 'updatedAt']) &&
+        isValidOptionalNumberIn(loc, 'lat', -90, 90) &&
+        isValidOptionalNumberIn(loc, 'lng', -180, 180) &&
+        isValidOptionalStringIn(loc, 'name', 0, 150) &&
+        isValidOptionalStringIn(loc, 'area', 0, 150) &&
+        isValidOptionalStringIn(loc, 'address', 0, 300) &&
+        isValidOptionalStringIn(loc, 'updatedAt', 0, 64);
+    }
+
+    function isValidOrderItem(it) {
+      return it is map &&
+        it.keys().hasOnly(['productId', 'productName', 'name', 'unit', 'price', 'quantity', 'subtotal']) &&
+        isValidOptionalStringIn(it, 'productId', 1, 64) &&
+        isValidOptionalStringIn(it, 'productName', 1, 120) &&
+        isValidOptionalStringIn(it, 'name', 1, 120) &&
+        isValidOptionalStringIn(it, 'unit', 0, 40) &&
+        isValidOptionalNumberIn(it, 'price', 0, 100000) &&
+        isValidOptionalNumberIn(it, 'quantity', 1, 500) &&
+        isValidOptionalNumberIn(it, 'subtotal', 0, 100000);
+    }
+
+    function isValidOrderItemList(items, minSize) {
+      return isValidList(items, 15) &&
+        items.size() >= minSize &&
+        (items.size() < 1 || isValidOrderItem(items[0])) &&
+        (items.size() < 2 || isValidOrderItem(items[1])) &&
+        (items.size() < 3 || isValidOrderItem(items[2])) &&
+        (items.size() < 4 || isValidOrderItem(items[3])) &&
+        (items.size() < 5 || isValidOrderItem(items[4])) &&
+        (items.size() < 6 || isValidOrderItem(items[5])) &&
+        (items.size() < 7 || isValidOrderItem(items[6])) &&
+        (items.size() < 8 || isValidOrderItem(items[7])) &&
+        (items.size() < 9 || isValidOrderItem(items[8])) &&
+        (items.size() < 10 || isValidOrderItem(items[9])) &&
+        (items.size() < 11 || isValidOrderItem(items[10])) &&
+        (items.size() < 12 || isValidOrderItem(items[11])) &&
+        (items.size() < 13 || isValidOrderItem(items[12])) &&
+        (items.size() < 14 || isValidOrderItem(items[13])) &&
+        (items.size() < 15 || isValidOrderItem(items[14]));
+    }
+
+    // ========================================================================
+    // Domain Validators
+    // ========================================================================
+
+    function isValidStaffRole(data, uid) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'authUid', 'staffDocId', 'role', 'phone', 'e164Phone',
+          'authEmail', 'isActive', 'updatedAt', 'createdAt'
+        ]) &&
+        (!('authUid' in data) || (data.authUid is string && data.authUid == uid)) &&
+        isValidOptionalStringIn(data, 'staffDocId', 1, 128) &&
+        (!('role' in data) || data.role in [
+          'WAREHOUSE', 'RIDER', 'TRANSPORTER', 'SUPPLIER', 'MARKETING', 'OPS', 'ADMIN'
+        ]) &&
+        isValidOptionalStringIn(data, 'phone', 0, 20) &&
+        isValidOptionalStringIn(data, 'e164Phone', 0, 20) &&
+        isValidOptionalStringIn(data, 'authEmail', 0, 150) &&
+        isValidOptionalBoolIn(data, 'isActive') &&
+        isValidTimestampOrIsoIn(data, 'updatedAt') &&
+        isValidTimestampOrIsoIn(data, 'createdAt');
+    }
+
+    function isValidProduct(data, productId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'name', 'category', 'price', 'unit', 'fat', 'snf',
+          'description', 'inStock', 'badge', 'availableForSubscription',
+          'availableForInstant', 'estimatedMinutes', 'imageUrl', 'updatedAt'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == productId && data.id.size() <= 80)) &&
+        isValidOptionalStringIn(data, 'name', 1, 120) &&
+        (!('category' in data) || data.category in ['MILK', 'DAIRY_ESSENTIALS', 'GHEE_BUTTER', 'BEVERAGES']) &&
+        isValidOptionalNumberIn(data, 'price', 0, 100000) &&
+        isValidOptionalStringIn(data, 'unit', 1, 40) &&
+        isValidOptionalStringIn(data, 'fat', 0, 40) &&
+        isValidOptionalStringIn(data, 'snf', 0, 40) &&
+        isValidOptionalStringIn(data, 'description', 0, 1000) &&
+        isValidOptionalBoolIn(data, 'inStock') &&
+        isValidOptionalStringIn(data, 'badge', 0, 60) &&
+        isValidOptionalBoolIn(data, 'availableForSubscription') &&
+        isValidOptionalBoolIn(data, 'availableForInstant') &&
+        isValidOptionalNumberIn(data, 'estimatedMinutes', 0, 1440) &&
+        isValidOptionalStringIn(data, 'imageUrl', 0, 1000) &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidReferralCode(data, code) {
+      return data is map &&
+        hasOnlyAllowedFields(['code', 'staffId', 'affiliateName', 'role', 'active', 'updatedAt']) &&
+        hasRequiredFields(['code', 'staffId', 'active']) &&
+        data.code is string && data.code == code && data.code.size() <= 32 &&
+        data.staffId is string && data.staffId.size() >= 1 && data.staffId.size() <= 128 &&
+        isValidOptionalStringIn(data, 'affiliateName', 0, 120) &&
+        isValidOptionalStringIn(data, 'role', 0, 32) &&
+        data.active is bool &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidCollateralCertificate(data, certId) {
+      return data is map &&
+        data.keys().size() <= 25 &&
+        !data.keys().hasAny(['phone', 'mobile', 'email', 'panNumber', 'aadhaarNumber', 'bankAccountNo']) &&
+        isValidOptionalStringIn(data, 'certificateNo', 1, 64) &&
+        isValidOptionalStringIn(data, 'applicationId', 1, 64) &&
+        isValidOptionalStringIn(data, 'investorNameMasked', 1, 120) &&
+        isValidOptionalStringIn(data, 'tier', 0, 32) &&
+        isValidOptionalNumberIn(data, 'amount', 0, 1000000000) &&
+        isValidOptionalNumberIn(data, 'allocatedAcreage', 0, 10000) &&
+        isValidOptionalStringIn(data, 'surveyNumber', 0, 200) &&
+        isValidOptionalStringIn(data, 'mortgageDeedNumber', 0, 120) &&
+        isValidOptionalStringIn(data, 'subRegistrarOffice', 0, 120) &&
+        isValidOptionalStringIn(data, 'mutationOrderNo', 0, 120) &&
+        isValidOptionalStringIn(data, 'mutationStatus', 0, 120) &&
+        isValidOptionalStringIn(data, 'collateralValueFormatted', 0, 120) &&
+        isValidOptionalStringIn(data, 'status', 0, 64) &&
+        isValidTimestampOrIsoIn(data, 'updatedAt') &&
+        certId.size() <= 64;
+    }
+
+    function isValidFarmerAppStatusCreate(data, appId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'applicationId', 'applicationStatus', 'verificationStatus',
+          'maskedName', 'village', 'taluka', 'supplyLpd', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['applicationId', 'applicationStatus', 'createdAt']) &&
+        !data.keys().hasAny(['mobile', 'phone', 'email', 'panNumber', 'aadhaarNumber', 'bankAccountNo', 'ifsc']) &&
+        data.applicationId is string &&
+        data.applicationId == appId &&
+        data.applicationId.size() >= 1 &&
+        data.applicationId.size() <= 40 &&
+        data.applicationStatus == 'SUBMITTED' &&
+        (!('verificationStatus' in data) || data.verificationStatus == 'PENDING') &&
+        isValidOptionalStringIn(data, 'maskedName', 0, 60) &&
+        isValidOptionalStringIn(data, 'village', 0, 120) &&
+        isValidOptionalStringIn(data, 'taluka', 0, 120) &&
+        isValidOptionalNumberIn(data, 'supplyLpd', 0, 100000) &&
+        isValidTimestampOrIsoIn(data, 'createdAt') &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidFarmerAppStatusAdmin(data, appId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'applicationId', 'applicationStatus', 'verificationStatus',
+          'maskedName', 'village', 'taluka', 'supplyLpd', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('applicationId' in data) || (data.applicationId is string && data.applicationId == appId && data.applicationId.size() <= 40)) &&
+        isValidOptionalStringIn(data, 'applicationStatus', 1, 40) &&
+        isValidOptionalStringIn(data, 'verificationStatus', 1, 40) &&
+        isValidOptionalStringIn(data, 'maskedName', 0, 60) &&
+        isValidOptionalStringIn(data, 'village', 0, 120) &&
+        isValidOptionalStringIn(data, 'taluka', 0, 120) &&
+        isValidOptionalNumberIn(data, 'supplyLpd', 0, 100000) &&
+        isValidTimestampOrIsoIn(data, 'createdAt') &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidUser(data, userId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'uid', 'name', 'phone', 'email', 'role', 'address', 'addresses',
+          'walletBalance', 'coins', 'meta', 'hasCompletedOnboarding',
+          'createdAt', 'updatedAt', 'authProvider', 'photoURL', 'referralCode', 'referredBy', 'fcmTokens'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == userId && data.id.size() <= 128)) &&
+        (!('uid' in data) || (data.uid is string && data.uid == userId && data.uid.size() <= 128)) &&
+        isValidOptionalStringIn(data, 'name', 0, 120) &&
+        isValidOptionalStringIn(data, 'phone', 0, 20) &&
+        (!('email' in data) || data.email == '' || isValidEmail(data.email)) &&
+        (!('role' in data) || data.role in ['CUSTOMER', 'ADMIN', 'MARKETING', 'SUPPLIER', 'TRANSPORTER', 'WAREHOUSE', 'RIDER']) &&
+        (!('address' in data) || data.address == null || isValidProfileAddress(data.address)) &&
+        (!('addresses' in data) || (data.addresses is list && data.addresses.size() <= 5)) &&
+        isValidOptionalNumberIn(data, 'walletBalance', 0, 100000) &&
+        isValidOptionalNumberIn(data, 'coins', 0, 10000000) &&
+        (!('meta' in data) || isValidUserMeta(data.meta)) &&
+        isValidOptionalBoolIn(data, 'hasCompletedOnboarding') &&
+        isValidTimestampOrIsoIn(data, 'createdAt') &&
+        isValidTimestampOrIsoIn(data, 'updatedAt') &&
+        isValidOptionalStringIn(data, 'authProvider', 0, 40) &&
+        isValidNullableStringIn(data, 'photoURL', 1000) &&
+        isValidNullableStringIn(data, 'referralCode', 32) &&
+        isValidNullableStringIn(data, 'referredBy', 32);
+    }
+
+    function isValidUserCreate(data, userId) {
+      return isValidUser(data, userId) &&
+        (!('role' in data) || data.role == 'CUSTOMER') &&
+        (!('walletBalance' in data) || data.walletBalance == 0) &&
+        !('coins' in data) && !('fcmTokens' in data);
+    }
+
+    function isValidUserUpdate(newData, oldData, userId) {
+      return isValidUser(newData, userId) &&
+        (!('role' in newData) || !('role' in oldData) || newData.role == oldData.role) &&
+        areImmutableFieldsUnchanged(['coins', 'role', 'walletBalance', 'fcmTokens']) &&
+        (!('id' in oldData) || (('id' in newData) && newData.id == oldData.id)) &&
+        uidNotModified() &&
+        (!('createdAt' in oldData) || (('createdAt' in newData) && newData.createdAt == oldData.createdAt));
+    }
+
+    function isValidUserAdmin(data, userId) {
+      return data is map &&
+        data.keys().size() <= 30 &&
+        (!('id' in data) || (data.id is string && data.id == userId && data.id.size() <= 128)) &&
+        isValidOptionalStringIn(data, 'name', 0, 120) &&
+        isValidOptionalStringIn(data, 'phone', 0, 20) &&
+        isValidOptionalStringIn(data, 'email', 0, 150) &&
+        isValidOptionalNumberIn(data, 'walletBalance', 0, 1000000) &&
+        isValidOptionalNumberIn(data, 'coins', 0, 10000000);
+    }
+
+
+    function isValidWalletTxnAdmin(data, txnId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'customerId', 'type', 'amount', 'description',
+          'balanceAfter', 'timestamp', 'paymentId'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == txnId && data.id.size() <= 128)) &&
+        isValidOptionalStringIn(data, 'customerId', 1, 128) &&
+        (!('type' in data) || data.type in ['CREDIT', 'DEBIT']) &&
+        isValidOptionalNumberIn(data, 'amount', -1000000, 1000000) &&
+        isValidOptionalStringIn(data, 'description', 0, 300) &&
+        isValidOptionalNumberIn(data, 'balanceAfter', 0, 10000000) &&
+        isValidTimestampOrIsoIn(data, 'timestamp') &&
+        isValidOptionalStringIn(data, 'paymentId', 0, 128);
+    }
+
+    function isValidOrderSchemaCommon(data, orderId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'orderNumber', 'customerId', 'customerName', 'phone',
+          'deliveryAddress', 'address', 'slot', 'items', 'lines', 'itemCount',
+          'totalAmount', 'paymentMethod', 'paymentStatus', 'paymentReference',
+          'paymentId', 'razorpayOrderId', 'razorpayPaymentId',
+          'orderStatus', 'status', 'deliveryType', 'estimatedDeliveryTime', 'etaMinutes',
+          'packed', 'packedAt', 'acceptedAt',
+          'assignedRiderId', 'assignedRiderName', 'assignedRiderPhone',
+          'assignedRiderVehicle', 'assignedRiderRating', 'assignedRiderPhoto',
+          'riderLocation', 'hubLocation', 'customerLocation',
+          'otpCode', 'deliveryCode', 'deliveryCodeVerified', 'proofPhotoUrl',
+          'gpsCoordinates', 'failureReason', 'lat', 'lng',
+          'createdAt', 'updatedAt', 'deliveredAt',
+          'subtotal', 'deliveryFee', 'refundedAmount', 'failureFault'
+        ]) &&
+        // Critical fields are checked strictly; display-only text (names, slot, status message,
+        // rider details, locations) is limited by the allowed-field list above. Checking every
+        // field one by one exceeded Firestore's 1,000-expression limit and refused all orders.
+        (!('id' in data) || (data.id is string && data.id == orderId && data.id.size() <= 128)) &&
+        data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128 &&
+        (!('deliveryAddress' in data) || data.deliveryAddress is map) &&
+        // Per-item field checks cost too much (a 2-item order was refused); only the list shape is checked.
+        (!('items' in data) || (data.items is list && data.items.size() >= 1 && data.items.size() <= 15)) &&
+        (!('lines' in data) || (data.lines is list && data.lines.size() <= 15)) &&
+        data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 100000 &&
+        data.paymentStatus in ['PAID', 'PENDING'] &&
+        isValidOptionalStringIn(data, 'paymentReference', 0, 128) &&
+        isValidOptionalStringIn(data, 'orderStatus', 1, 40) &&
+        (!('proofPhotoUrl' in data) || data.proofPhotoUrl == null || isValidPhotoOrUrl(data.proofPhotoUrl)) &&
+        isValidTimestampOrIsoIn(data, 'createdAt');
+    }
+
+    function isValidOrderUpdateStaff(newData, orderId) {
+      return isValidOrderSchemaCommon(newData, orderId) &&
+        (!('paymentMethod' in newData) || newData.paymentMethod in ['WALLET', 'UPI_CASHFREE', 'UPI', 'COD']) &&
+        // paymentStatus is the server's: a cash on delivery order turns PAID only when the server records the cash
+        // the rider collected (HANDOVER.md, cash on delivery), never by a rider's or the warehouse's own write.
+        areImmutableFieldsUnchanged([
+          'id', 'orderNumber', 'customerId', 'items', 'lines', 'itemCount',
+          'totalAmount', 'paymentMethod', 'paymentStatus', 'createdAt',
+          'otpCode', 'deliveryCode', 'deliveryCodeVerified'
+        ]);
+    }
+
+    // What staff may do to an order that is not finished. Delivered, failed and cancelled are set by the server
+    // (code, money, pay).
+    function staffMayChangeOrder(orderId) {
+      return !(resource.data.orderStatus in ['DELIVERED', 'FAILED', 'CANCELLED']) &&
+             !(request.resource.data.orderStatus in ['DELIVERED', 'FAILED', 'CANCELLED']) &&
+             isValidOrderUpdateStaff(request.resource.data, orderId);
+    }
+
+    // A rider sees an order only when it is theirs, or when it is packed and nobody has taken it yet.
+    function riderCanSeeOrder() {
+      return hasActiveRole(['RIDER']) && hasMyStaffDocId() &&
+        (resource.data.assignedRiderId == myStaffDocId() ||
+         (resource.data.orderStatus == 'PACKED' && resource.data.assignedRiderId == null));
+    }
+
+    // Who may change an order at all (the checks on what they change come after): the warehouse and ops, or a
+    // rider who can see the order and is taking it, or keeping it, for themselves.
+    function staffMayTouchOrder() {
+      return hasActiveRole(['WAREHOUSE', 'OPS']) ||
+             (riderCanSeeOrder() && request.resource.data.assignedRiderId == myStaffDocId());
+    }
+
+    function isValidOrderAdmin(data, orderId) {
+      return isValidOrderSchemaCommon(data, orderId) &&
+        (!('paymentMethod' in data) || data.paymentMethod in ['WALLET', 'UPI_CASHFREE', 'UPI', 'COD']);
+    }
+
+    function isValidSubscriptionSchema(data, subId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'customerId', 'customerName', 'phone', 'society', 'flat',
+          'product', 'quantity', 'slot', 'schedule',
+          'morningCowLiters', 'morningBuffLiters', 'eveningCowLiters', 'eveningBuffLiters',
+          'status', 'frequency', 'pausedDates', 'updatedAt', 'date'
+        ]) &&
+        hasRequiredFields(['id', 'customerId', 'status', 'frequency', 'updatedAt']) &&
+        data.id is string && data.id == subId && data.id.size() <= 140 &&
+        data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128 &&
+        isValidOptionalStringIn(data, 'customerName', 0, 120) &&
+        isValidOptionalStringIn(data, 'phone', 0, 20) &&
+        isValidOptionalStringIn(data, 'society', 0, 300) &&
+        isValidOptionalStringIn(data, 'flat', 0, 60) &&
+        isValidOptionalStringIn(data, 'product', 0, 120) &&
+        (!('quantity' in data) ||
+          (data.quantity is string && data.quantity.size() <= 20) ||
+          (data.quantity is number && data.quantity >= 0 && data.quantity <= 1000)) &&
+        isValidOptionalStringIn(data, 'slot', 0, 40) &&
+        isValidOptionalStringIn(data, 'schedule', 0, 40) &&
+        isValidOptionalNumberIn(data, 'morningCowLiters', 0, 100) &&
+        isValidOptionalNumberIn(data, 'morningBuffLiters', 0, 100) &&
+        isValidOptionalNumberIn(data, 'eveningCowLiters', 0, 100) &&
+        isValidOptionalNumberIn(data, 'eveningBuffLiters', 0, 100) &&
+        data.status in ['ACTIVE', 'PAUSED', 'CANCELLED'] &&
+        data.frequency in ['DAILY', 'ALTERNATE_DAYS', 'WEEKDAYS'] &&
+        (!('pausedDates' in data) || (
+          isValidList(data.pausedDates, 31) &&
+          (data.pausedDates.size() < 1 || (data.pausedDates[0] is string && data.pausedDates[0].size() <= 16))
+        )) &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidStaffCredentialAdmin(data, staffId) {
+      return data is map &&
+        data.keys().size() <= 40 &&
+        !('password' in data) &&
+        (!('id' in data) || (data.id is string && data.id == staffId && data.id.size() <= 128)) &&
+        isValidOptionalStringIn(data, 'name', 1, 120) &&
+        (!('role' in data) || data.role in ['WAREHOUSE', 'RIDER', 'TRANSPORTER', 'SUPPLIER', 'MARKETING', 'OPS']) &&
+        isValidOptionalStringIn(data, 'phone', 0, 20) &&
+        isValidOptionalStringIn(data, 'email', 0, 150) &&
+        (!('status' in data) || data.status in ['ACTIVE', 'SUSPENDED']) &&
+        isValidOptionalStringIn(data, 'upiId', 0, 100) &&
+        isValidOptionalStringIn(data, 'referralCode', 0, 32) &&
+        isValidOptionalStringIn(data, 'signatureText', 0, 120);
+    }
+
+    function isValidStaffCredentialOwnerUpdate(newData) {
+      return newData is map &&
+        newData.keys().size() <= 40 &&
+        areImmutableFieldsUnchanged([
+          'id', 'role', 'isActive', 'status',
+          'depositWaived', 'depositWaivedBy', 'depositWaivedAt',
+          'feeWaived', 'feeWaivedBy', 'feeWaivedAt',
+          'referralCode', 'authUid', 'authEmail', 'e164Phone',
+          'totalCommission', 'commissionRate', 'commissionPerMonthlySub',
+          'salaryOrRate', 'assignedBy', 'assignedAt', 'password'
+        ]) &&
+        newData.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'facilityOrRoute', 'username', 'phone', 'email', 'upiId',
+          'termsAccepted', 'termsAcceptedAt', 'termsVersion', 'signatureText',
+          'registrationFeePaid', 'registrationFeeAmount',
+          'registrationOrderId', 'registrationCfOrderId', 'registrationPaidAt',
+          'updatedAt'
+        ]) &&
+        isValidOptionalStringIn(newData, 'name', 1, 120) &&
+        isValidOptionalStringIn(newData, 'facilityOrRoute', 0, 200) &&
+        isValidOptionalStringIn(newData, 'username', 0, 80) &&
+        isValidOptionalStringIn(newData, 'phone', 0, 20) &&
+        isValidOptionalStringIn(newData, 'email', 0, 150) &&
+        isValidNullableStringIn(newData, 'upiId', 100) &&
+        isValidNullableStringIn(newData, 'signatureText', 120) &&
+        isValidNullableStringIn(newData, 'termsVersion', 40) &&
+        isValidOptionalBoolIn(newData, 'termsAccepted') &&
+        isValidNullableTimestampOrIsoIn(newData, 'termsAcceptedAt') &&
+        isValidOptionalBoolIn(newData, 'registrationFeePaid') &&
+        isValidNullableNumberIn(newData, 'registrationFeeAmount', 0, 10000) &&
+        isValidNullableStringIn(newData, 'registrationOrderId', 128) &&
+        isValidNullableStringIn(newData, 'registrationCfOrderId', 128) &&
+        isValidNullableTimestampOrIsoIn(newData, 'registrationPaidAt') &&
+        isValidTimestampOrIsoIn(newData, 'updatedAt');
+    }
+
+    function isValidMarketingRegSchema(data, regId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'staffId', 'name', 'phone', 'referralCode', 'upiId',
+          'termsAccepted', 'termsAcceptedAt', 'termsVersion', 'signatureText',
+          'registrationFeePaid', 'registrationFeeAmount',
+          'registrationOrderId', 'registrationCfOrderId', 'registrationPaidAt',
+          'feeWaived', 'feeWaivedAt', 'feeWaivedBy',
+          'depositWaived', 'depositWaivedAt', 'depositWaivedBy',
+          'pendingOrderId', 'pendingSignatureText', 'pendingUpiId', 'pendingCreatedAt',
+          'paymentStatus', 'updatedAt', 'authUid', 'authEmail', 'e164Phone'
+        ]) &&
+        !('password' in data) &&
+        (!('id' in data) || (data.id is string && data.id == regId && data.id.size() <= 64)) &&
+        isValidOptionalStringIn(data, 'staffId', 0, 128) &&
+        isValidOptionalStringIn(data, 'name', 0, 120) &&
+        isValidOptionalStringIn(data, 'phone', 0, 20) &&
+        isValidOptionalStringIn(data, 'referralCode', 0, 32) &&
+        isValidNullableStringIn(data, 'upiId', 100) &&
+        isValidOptionalBoolIn(data, 'termsAccepted') &&
+        isValidNullableTimestampOrIsoIn(data, 'termsAcceptedAt') &&
+        isValidOptionalStringIn(data, 'termsVersion', 0, 40) &&
+        isValidNullableStringIn(data, 'signatureText', 120) &&
+        isValidOptionalBoolIn(data, 'registrationFeePaid') &&
+        isValidOptionalNumberIn(data, 'registrationFeeAmount', 0, 10000) &&
+        isValidNullableStringIn(data, 'registrationOrderId', 128) &&
+        isValidNullableStringIn(data, 'registrationCfOrderId', 128) &&
+        isValidNullableTimestampOrIsoIn(data, 'registrationPaidAt') &&
+        isValidOptionalBoolIn(data, 'feeWaived') &&
+        isValidNullableTimestampOrIsoIn(data, 'feeWaivedAt') &&
+        isValidNullableStringIn(data, 'feeWaivedBy', 120) &&
+        isValidOptionalBoolIn(data, 'depositWaived') &&
+        isValidNullableTimestampOrIsoIn(data, 'depositWaivedAt') &&
+        isValidNullableStringIn(data, 'depositWaivedBy', 120) &&
+        isValidNullableStringIn(data, 'pendingOrderId', 128) &&
+        isValidNullableStringIn(data, 'pendingSignatureText', 120) &&
+        isValidNullableStringIn(data, 'pendingUpiId', 100) &&
+        isValidNullableTimestampOrIsoIn(data, 'pendingCreatedAt') &&
+        (!('paymentStatus' in data) || data.paymentStatus in ['PENDING', 'PAID', 'FAILED', 'WAIVED']) &&
+        isValidTimestampOrIsoIn(data, 'updatedAt') &&
+        isValidNullableStringIn(data, 'authUid', 128) &&
+        isValidNullableStringIn(data, 'authEmail', 150) &&
+        isValidNullableStringIn(data, 'e164Phone', 20);
+    }
+
+    function isValidMarketingRegCreateUser(data, regId) {
+      return isValidMarketingRegSchema(data, regId) &&
+        (!('depositWaived' in data) || data.depositWaived == false) &&
+        (!('feeWaived' in data) || data.feeWaived == false) &&
+        (!('authUid' in data) || data.authUid == null || data.authUid == request.auth.uid) &&
+        !('password' in data);
+    }
+
+    function isValidMarketingRegUpdateUser(newData, regId) {
+      return isValidMarketingRegSchema(newData, regId) &&
+        areImmutableFieldsUnchanged([
+          'depositWaived', 'depositWaivedBy', 'depositWaivedAt',
+          'feeWaived', 'feeWaivedBy', 'feeWaivedAt',
+          'role', 'authUid', 'authEmail', 'e164Phone', 'referralCode', 'password'
+        ]);
+    }
+
+    function isValidMarketingLeadSchema(data, leadId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'staffId', 'staffName', 'staffPhone', 'referralCode',
+          'customerName', 'customerPhone', 'societyOrArea', 'source', 'status',
+          'monthlySubscribed', 'subscriptionPlan', 'commissionCredited', 'commissionAmount',
+          'notes', 'lastContactedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['id', 'staffId', 'customerName', 'customerPhone', 'status', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == leadId && data.id.size() <= 128 &&
+        data.staffId is string && data.staffId.size() >= 1 && data.staffId.size() <= 128 &&
+        isValidOptionalStringIn(data, 'staffName', 0, 120) &&
+        isValidOptionalStringIn(data, 'staffPhone', 0, 20) &&
+        isValidOptionalStringIn(data, 'referralCode', 0, 32) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        data.customerPhone is string && data.customerPhone.size() >= 1 && data.customerPhone.size() <= 20 &&
+        isValidOptionalStringIn(data, 'societyOrArea', 0, 200) &&
+        (!('source' in data) || data.source in ['MANUAL', 'CSV_IMPORT', 'VCF_IMPORT', 'INCOMING_LINK', 'CUSTOMER_SIGNUP']) &&
+        data.status in ['NEW', 'CONTACTED', 'CONVERTED', 'NOT_INTERESTED'] &&
+        isValidOptionalBoolIn(data, 'monthlySubscribed') &&
+        isValidOptionalStringIn(data, 'subscriptionPlan', 0, 100) &&
+        isValidOptionalBoolIn(data, 'commissionCredited') &&
+        isValidOptionalNumberIn(data, 'commissionAmount', 0, 1000) &&
+        isValidOptionalStringIn(data, 'notes', 0, 1000) &&
+        isValidNullableTimestampOrIsoIn(data, 'lastContactedAt') &&
+        isValidTimestampOrIsoIn(data, 'createdAt') &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidReferralSchema(data, refId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'referrerId', 'referrerName', 'referrerPhone',
+          'consumerName', 'consumerPhone', 'pointsEarned', 'rewardAmount',
+          'status', 'createdAt', 'date', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['referrerId', 'consumerName', 'consumerPhone', 'status', 'createdAt']) &&
+        (!('id' in data) || (data.id is string && data.id == refId && data.id.size() <= 128)) &&
+        data.referrerId is string && data.referrerId.size() >= 1 && data.referrerId.size() <= 128 &&
+        isValidOptionalStringIn(data, 'referrerName', 0, 120) &&
+        isValidOptionalStringIn(data, 'referrerPhone', 0, 20) &&
+        data.consumerName is string && data.consumerName.size() >= 1 && data.consumerName.size() <= 120 &&
+        data.consumerPhone is string && data.consumerPhone.size() >= 1 && data.consumerPhone.size() <= 20 &&
+        isValidOptionalNumberIn(data, 'pointsEarned', 0, 10000) &&
+        isValidOptionalNumberIn(data, 'rewardAmount', 0, 100) &&
+        isValidOptionalStringIn(data, 'status', 1, 32) &&
+        isValidTimestampOrIsoIn(data, 'createdAt') &&
+        isValidOptionalStringIn(data, 'date', 0, 32) &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidOperationalKycMap(kyc) {
+      return kyc is map &&
+        kyc.keys().size() <= 25 &&
+        isValidOptionalStringIn(kyc, 'panNumber', 0, 32) &&
+        isValidOptionalStringIn(kyc, 'aadhaarNumber', 0, 40) &&
+        isValidOptionalStringIn(kyc, 'vehicleNo', 0, 40) &&
+        isValidOptionalStringIn(kyc, 'vehicleType', 0, 40) &&
+        isValidOptionalStringIn(kyc, 'vehicleInsuranceNo', 0, 64) &&
+        isValidOptionalStringIn(kyc, 'personalAccidentInsuranceNo', 0, 64) &&
+        isValidOptionalStringIn(kyc, 'insurancePolicyNo', 0, 64) &&
+        isValidOptionalStringIn(kyc, 'equipmentForkliftLicenseNo', 0, 64) &&
+        isValidOptionalStringIn(kyc, 'bankAccountNo', 0, 40) &&
+        isValidOptionalStringIn(kyc, 'bankIfsc', 0, 24) &&
+        isValidOptionalStringIn(kyc, 'bankHolderName', 0, 120) &&
+        isValidOptionalStringIn(kyc, 'bankBranch', 0, 120) &&
+        isValidOptionalStringIn(kyc, 'residentialAddress', 0, 400) &&
+        isValidOptionalStringIn(kyc, 'verificationStatus', 0, 32) &&
+        isValidOptionalStringIn(kyc, 'verifiedAt', 0, 64) &&
+        isValidOptionalStringIn(kyc, 'membershipTxnId', 0, 128) &&
+        isValidOptionalBoolIn(kyc, 'membershipFeePaid') &&
+        (!('selfieUrl' in kyc) || kyc.selfieUrl == '' || isValidPhotoOrUrl(kyc.selfieUrl)) &&
+        (!('panDocUrl' in kyc) || kyc.panDocUrl == '' || isValidPhotoOrUrl(kyc.panDocUrl)) &&
+        (!('aadhaarDocUrl' in kyc) || kyc.aadhaarDocUrl == '' || isValidPhotoOrUrl(kyc.aadhaarDocUrl)) &&
+        (!('vehicleInsuranceDocUrl' in kyc) || kyc.vehicleInsuranceDocUrl == '' || isValidPhotoOrUrl(kyc.vehicleInsuranceDocUrl)) &&
+        (!('personalAccidentDocUrl' in kyc) || kyc.personalAccidentDocUrl == '' || isValidPhotoOrUrl(kyc.personalAccidentDocUrl));
+    }
+
+    // Lighter KYC check for rider profiles: the full per-field check pushed the rider profile
+    // rule past Firestore's 1,000-expression limit, so every onboarding save was denied.
+    function isValidRiderKycMap(kyc) {
+      return kyc is map &&
+        kyc.keys().size() <= 25 &&
+        kyc.keys().hasOnly([
+          'panNumber',
+          'aadhaarNumber',
+          'vehicleNo',
+          'vehicleType',
+          'vehicleInsuranceNo',
+          'personalAccidentInsuranceNo',
+          'insurancePolicyNo',
+          'equipmentForkliftLicenseNo',
+          'bankAccountNo',
+          'bankIfsc',
+          'bankHolderName',
+          'bankBranch',
+          'residentialAddress',
+          'verificationStatus',
+          'verifiedAt',
+          'membershipTxnId',
+          'membershipFeePaid',
+          'selfieUrl',
+          'panDocUrl',
+          'aadhaarDocUrl',
+          'vehicleInsuranceDocUrl',
+          'personalAccidentDocUrl'
+        ]) &&
+        (!('selfieUrl' in kyc) || kyc.selfieUrl == '' || isValidPhotoOrUrl(kyc.selfieUrl)) &&
+        (!('panDocUrl' in kyc) || kyc.panDocUrl == '' || isValidPhotoOrUrl(kyc.panDocUrl)) &&
+        (!('aadhaarDocUrl' in kyc) || kyc.aadhaarDocUrl == '' || isValidPhotoOrUrl(kyc.aadhaarDocUrl)) &&
+        (!('vehicleInsuranceDocUrl' in kyc) || kyc.vehicleInsuranceDocUrl == '' || isValidPhotoOrUrl(kyc.vehicleInsuranceDocUrl)) &&
+        (!('personalAccidentDocUrl' in kyc) || kyc.personalAccidentDocUrl == '' || isValidPhotoOrUrl(kyc.personalAccidentDocUrl));
+    }
+
+
+    // A rider's own profile carries the id of their staff record.
+    function isOwnRiderProfile(riderId) {
+      return hasActiveRole(['RIDER']) && hasMyStaffDocId() && riderId == myStaffDocId();
+    }
+
+    // A rider cannot wipe their own strikes or lift their own suspension; a manager does that.
+    function riderKeepsRecord() {
+      return request.resource.data.get('strikesCount', 0) >= resource.data.get('strikesCount', 0) &&
+        request.resource.data.get('strikes', []).size() >= resource.data.get('strikes', []).size() &&
+        (resource.data.get('status', '') != 'SUSPENDED' || request.resource.data.get('status', '') == 'SUSPENDED');
+    }
+
+    function isValidRiderProfile(data, riderId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'name', 'phone', 'email', 'routeId', 'area', 'shift', 'shiftStartTime',
+          'hasCompletedOnboarding', 'termsAccepted', 'termsAcceptedAt', 'signatureText',
+          'kyc', 'emergencyContact', 'strikesCount', 'strikes',
+          'todayCompletedStops', 'todayTotalStops', 'todayLitres', 'todayEarnings',
+          'todayDiwaliBonus', 'cashCollectedToday', 'pendingPayout15Days',
+          'diwaliBonusAccumulated', 'diwaliPayoutMonth', 'quarterlyIncentivePoints',
+          'diwaliCoins', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == riderId && data.id.size() <= 128)) &&
+        isValidOptionalStringIn(data, 'name', 0, 120) &&
+        isValidOptionalStringIn(data, 'phone', 0, 20) &&
+        isValidOptionalStringIn(data, 'email', 0, 150) &&
+        isValidOptionalStringIn(data, 'routeId', 0, 64) &&
+        isValidOptionalStringIn(data, 'area', 0, 200) &&
+        (!('shift' in data) || data.shift in ['MORNING', 'EVENING']) &&
+        isValidOptionalStringIn(data, 'shiftStartTime', 0, 32) &&
+        isValidOptionalBoolIn(data, 'hasCompletedOnboarding') &&
+        isValidOptionalBoolIn(data, 'termsAccepted') &&
+        isValidNullableTimestampOrIsoIn(data, 'termsAcceptedAt') &&
+        isValidOptionalStringIn(data, 'signatureText', 0, 120) &&
+        (!('kyc' in data) || isValidRiderKycMap(data.kyc)) &&
+        (!('emergencyContact' in data) || (
+          data.emergencyContact is map &&
+          data.emergencyContact.keys().hasOnly(['name', 'phone']) &&
+          isValidOptionalStringIn(data.emergencyContact, 'name', 0, 120) &&
+          isValidOptionalStringIn(data.emergencyContact, 'phone', 0, 20)
+        )) &&
+        (!('strikes' in data) || isValidList(data.strikes, 50)) &&
+        // Counters (stops, litres, earnings…) are covered by the allowed-field list above;
+        // per-field range checks were dropped to stay under Firestore's 1,000-expression limit.
+        isValidOptionalStringIn(data, 'diwaliPayoutMonth', 0, 64) &&
+        (!('status' in data) || data.status in ['ACTIVE', 'SUSPENDED', 'OFF_DUTY', 'ONBOARDING']) &&
+        isValidTimestampOrIsoIn(data, 'createdAt') &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidWarehouseBatch(data, batchId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'batchCode', 'batchNumber', 'productName', 'milkType',
+          'quantityLiters', 'allocatedLiters', 'availableUnits',
+          'packedDate', 'expiryDate', 'storageChiller', 'tempCelsius',
+          'status', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == batchId && data.id.size() <= 128)) &&
+        isValidOptionalStringIn(data, 'batchCode', 0, 64) &&
+        isValidOptionalStringIn(data, 'batchNumber', 0, 64) &&
+        isValidOptionalStringIn(data, 'productName', 0, 120) &&
+        (!('milkType' in data) || data.milkType in ['COW', 'BUFFALO', 'DESI_COW']) &&
+        isValidOptionalNumberIn(data, 'quantityLiters', 0, 1000000) &&
+        isValidOptionalNumberIn(data, 'allocatedLiters', 0, 1000000) &&
+        isValidOptionalNumberIn(data, 'availableUnits', 0, 1000000) &&
+        isValidOptionalStringIn(data, 'packedDate', 0, 64) &&
+        isValidOptionalStringIn(data, 'expiryDate', 0, 64) &&
+        isValidOptionalStringIn(data, 'storageChiller', 0, 120) &&
+        isValidOptionalNumberIn(data, 'tempCelsius', -50, 100) &&
+        isValidOptionalStringIn(data, 'status', 1, 40) &&
+        isValidOptionalStringIn(data, 'notes', 0, 1000) &&
+        isValidTimestampOrIsoIn(data, 'createdAt') &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidWarehouseWastage(data, wasteId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'batchId', 'batchCode', 'productName', 'quantityLost',
+          'unit', 'estimatedCost', 'reason', 'notes', 'timestamp',
+          'status', 'dueProcessWindowHours'
+        ]) &&
+        hasRequiredFields(['id', 'batchId', 'productName', 'quantityLost', 'reason', 'timestamp', 'status']) &&
+        data.id is string && data.id == wasteId && data.id.size() <= 128 &&
+        data.batchId is string && data.batchId.size() <= 128 &&
+        isValidOptionalStringIn(data, 'batchCode', 0, 64) &&
+        data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 120 &&
+        data.quantityLost is number && data.quantityLost >= 0 && data.quantityLost <= 1000000 &&
+        isValidOptionalStringIn(data, 'unit', 0, 40) &&
+        isValidOptionalNumberIn(data, 'estimatedCost', 0, 10000000) &&
+        data.reason in ['POUCH_BURST', 'SEAL_DEFECT', 'COLD_CHAIN_BREACH', 'EXPIRY_RETURN', 'OTHER'] &&
+        isValidOptionalStringIn(data, 'notes', 0, 1000) &&
+        isValidTimestampOrIsoIn(data, 'timestamp') &&
+        data.status in ['PENDING_REVIEW', 'APPROVED_COST', 'DISMISSED'] &&
+        isValidOptionalNumberIn(data, 'dueProcessWindowHours', 0, 720);
+    }
+
+    function isValidDailyRoute(data, docId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'routeId', 'riderId', 'riderName', 'date', 'shift',
+          'totalStops', 'completedStops', 'status', 'stops',
+          'isCircular', 'totalPouches', 'deliveredPouches', 'loopTotalKm',
+          'hubStartLocation', 'estimatedCompletionTime', 'updatedAt'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == docId && data.id.size() <= 128)) &&
+        isValidOptionalStringIn(data, 'routeId', 0, 64) &&
+        isValidOptionalStringIn(data, 'riderId', 0, 128) &&
+        isValidOptionalStringIn(data, 'riderName', 0, 120) &&
+        isValidOptionalStringIn(data, 'date', 0, 32) &&
+        (!('shift' in data) || data.shift in ['MORNING', 'EVENING']) &&
+        isValidOptionalNumberIn(data, 'totalStops', 0, 1000) &&
+        isValidOptionalNumberIn(data, 'completedStops', 0, 1000) &&
+        (!('status' in data) || data.status in ['ASSIGNED', 'IN_PROGRESS', 'COMPLETED']) &&
+        (!('stops' in data) || isValidList(data.stops, 200)) &&
+        isValidOptionalBoolIn(data, 'isCircular') &&
+        isValidOptionalNumberIn(data, 'totalPouches', 0, 10000) &&
+        isValidOptionalNumberIn(data, 'deliveredPouches', 0, 10000) &&
+        isValidOptionalNumberIn(data, 'loopTotalKm', 0, 5000) &&
+        (!('hubStartLocation' in data) || isValidLatLngMap(data.hubStartLocation)) &&
+        isValidOptionalStringIn(data, 'estimatedCompletionTime', 0, 64) &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    // A signed-in warehouse manager acting on their own profile (doc id == their staff record id).
+    function isWarehouseSelf(id) {
+      return hasActiveRole(['WAREHOUSE']) && hasMyStaffDocId() && id == myStaffDocId();
+    }
+
+    // First save by the manager themselves: accepting terms only.
+    function isValidWarehouseSelfCreate(data, managerId) {
+      return data.keys().hasOnly(['id', 'termsAccepted', 'termsAcceptedAt', 'signatureText', 'status', 'updatedAt']) &&
+        (!('id' in data) || data.id == managerId) &&
+        (!('status' in data) || data.status in ['ACTIVE', 'ONBOARDING']) &&
+        isValidOptionalBoolIn(data, 'termsAccepted') &&
+        isValidNullableTimestampOrIsoIn(data, 'termsAcceptedAt') &&
+        isValidOptionalStringIn(data, 'signatureText', 0, 120) &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    // Later saves by the manager: terms, cold-room log/checklist, new reminders, spending reward coins.
+    // Salary, billing, KYC and identity stay admin-only; a manager cannot lift their own suspension.
+    function isValidWarehouseSelfUpdate(managerId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let changed = after.diff(before).affectedKeys();
+      return changed.hasOnly([
+          'id', 'termsAccepted', 'termsAcceptedAt', 'signatureText', 'status', 'protocol',
+          'reminders', 'remindersCount', 'rewardCoins', 'updatedAt'
+        ]) &&
+        (!changed.hasAny(['id']) || after.id == managerId) &&
+        (!changed.hasAny(['status']) ||
+          after.status == 'SUSPENDED' ||
+          (before.get('status', 'ONBOARDING') != 'SUSPENDED' && after.status == 'ACTIVE')) &&
+        (!changed.hasAny(['protocol']) || (after.protocol is map && after.protocol.keys().size() <= 15)) &&
+        (!changed.hasAny(['reminders']) || isValidList(after.reminders, 50)) &&
+        (!changed.hasAny(['remindersCount']) ||
+          (after.remindersCount is int && after.remindersCount >= before.get('remindersCount', 0))) &&
+        (!changed.hasAny(['rewardCoins']) ||
+          (after.rewardCoins is number && after.rewardCoins >= 0 && after.rewardCoins <= before.get('rewardCoins', 0))) &&
+        isValidOptionalStringIn(after, 'signatureText', 0, 120);
+    }
+
+    function isValidWarehouseManager(data, managerId) {
+      return data is map &&
+        data.keys().size() <= 30 &&
+        (!('id' in data) || (data.id is string && data.id == managerId && data.id.size() <= 128)) &&
+        isValidOptionalStringIn(data, 'name', 0, 120) &&
+        isValidOptionalStringIn(data, 'phone', 0, 20) &&
+        isValidOptionalStringIn(data, 'email', 0, 150) &&
+        (!('kyc' in data) || isValidOperationalKycMap(data.kyc)) &&
+        (!('protocol' in data) || (data.protocol is map && data.protocol.keys().size() <= 15)) &&
+        (!('reminders' in data) || isValidList(data.reminders, 50)) &&
+        (!('monthlyBilling' in data) || (data.monthlyBilling is map && data.monthlyBilling.keys().size() <= 15)) &&
+        isValidOptionalNumberIn(data, 'rewardCoins', 0, 1000000) &&
+        (!('status' in data) || data.status in ['ACTIVE', 'SUSPENDED', 'ONBOARDING']);
+    }
+
+    function isValidTransportTrip(data, tripDocId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'tripId', 'transporterId', 'transporterName', 'vehicleNo',
+          'collectionCenter', 'route', 'cansCollected', 'totalLiters',
+          'tempCelsius', 'temp', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == tripDocId && data.id.size() <= 128)) &&
+        isValidOptionalStringIn(data, 'tripId', 0, 64) &&
+        isValidOptionalStringIn(data, 'transporterId', 0, 128) &&
+        isValidOptionalStringIn(data, 'transporterName', 0, 120) &&
+        isValidOptionalStringIn(data, 'vehicleNo', 0, 40) &&
+        isValidOptionalStringIn(data, 'collectionCenter', 0, 150) &&
+        isValidOptionalStringIn(data, 'route', 0, 200) &&
+        isValidOptionalNumberIn(data, 'cansCollected', 0, 10000) &&
+        isValidOptionalNumberIn(data, 'totalLiters', 0, 1000000) &&
+        isValidOptionalNumberIn(data, 'tempCelsius', -50, 100) &&
+        isValidOptionalStringIn(data, 'temp', 0, 32) &&
+        isValidOptionalStringIn(data, 'status', 1, 40) &&
+        isValidTimestampOrIsoIn(data, 'createdAt') &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidTransporterProfile(data, transporterId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'name', 'phone', 'email', 'vehicleNo', 'collectionRoute',
+          'currentTempCelsius', 'hasCompletedOnboarding', 'termsAccepted',
+          'termsAcceptedAt', 'signatureText', 'kyc', 'remindersCount', 'reminders',
+          'gdGramshaktiCoins', 'todayMilkLiters', 'todayFruitVegKg',
+          'monthlyBilling', 'status', 'updatedAt'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == transporterId && data.id.size() <= 128)) &&
+        isValidOptionalStringIn(data, 'name', 0, 120) &&
+        isValidOptionalStringIn(data, 'phone', 0, 20) &&
+        isValidOptionalStringIn(data, 'email', 0, 150) &&
+        isValidOptionalStringIn(data, 'vehicleNo', 0, 40) &&
+        isValidOptionalStringIn(data, 'collectionRoute', 0, 200) &&
+        isValidOptionalNumberIn(data, 'currentTempCelsius', -50, 100) &&
+        isValidOptionalBoolIn(data, 'hasCompletedOnboarding') &&
+        isValidOptionalBoolIn(data, 'termsAccepted') &&
+        isValidTimestampOrIsoIn(data, 'termsAcceptedAt') &&
+        isValidOptionalStringIn(data, 'signatureText', 0, 120) &&
+        (!('kyc' in data) || isValidOperationalKycMap(data.kyc)) &&
+        isValidOptionalNumberIn(data, 'remindersCount', 0, 100) &&
+        (!('reminders' in data) || isValidList(data.reminders, 50)) &&
+        isValidOptionalNumberIn(data, 'gdGramshaktiCoins', 0, 1000000) &&
+        isValidOptionalNumberIn(data, 'todayMilkLiters', 0, 1000000) &&
+        isValidOptionalNumberIn(data, 'todayFruitVegKg', 0, 1000000) &&
+        (!('monthlyBilling' in data) || (data.monthlyBilling is map && data.monthlyBilling.keys().size() <= 15)) &&
+        (!('status' in data) || data.status in ['ACTIVE', 'SUSPENDED', 'ONBOARDING']) &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidSupplierEntry(data, entryId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'supplierId', 'supplierName', 'centerName', 'shift', 'milkType',
+          'liters', 'litres', 'fat', 'snf', 'ratePerLiter', 'totalPayout', 'totalAmount',
+          'status', 'date', 'title', 'detail', 'slipNo', 'whatsappSent',
+          'timestamp', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == entryId && data.id.size() <= 128)) &&
+        isValidOptionalStringIn(data, 'supplierId', 0, 128) &&
+        isValidOptionalStringIn(data, 'supplierName', 0, 120) &&
+        isValidOptionalStringIn(data, 'centerName', 0, 150) &&
+        (!('shift' in data) || data.shift in ['MORNING', 'EVENING']) &&
+        (!('milkType' in data) || data.milkType in ['COW', 'BUFFALO', 'DESI_COW']) &&
+        isValidOptionalNumberIn(data, 'liters', 0, 100000) &&
+        isValidOptionalNumberIn(data, 'litres', 0, 100000) &&
+        isValidOptionalNumberIn(data, 'fat', 0, 20) &&
+        isValidOptionalNumberIn(data, 'snf', 0, 20) &&
+        isValidOptionalNumberIn(data, 'ratePerLiter', 0, 1000) &&
+        isValidOptionalNumberIn(data, 'totalPayout', 0, 10000000) &&
+        isValidOptionalNumberIn(data, 'totalAmount', 0, 10000000) &&
+        isValidOptionalStringIn(data, 'status', 1, 40) &&
+        isValidOptionalStringIn(data, 'date', 0, 32) &&
+        isValidOptionalStringIn(data, 'title', 0, 200) &&
+        isValidOptionalStringIn(data, 'detail', 0, 1000) &&
+        isValidOptionalStringIn(data, 'slipNo', 0, 64) &&
+        isValidOptionalBoolIn(data, 'whatsappSent') &&
+        isValidTimestampOrIsoIn(data, 'timestamp') &&
+        isValidTimestampOrIsoIn(data, 'createdAt') &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidSupplierProfile(data, farmerId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'name', 'phone', 'email', 'villageCenter',
+          'hasCompletedOnboarding', 'termsAccepted', 'termsAcceptedAt', 'signatureText',
+          'kyc', 'remindersCount', 'reminders', 'gdFarmerCoins',
+          'monthlyBilling', 'status', 'updatedAt'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == farmerId && data.id.size() <= 128)) &&
+        isValidOptionalStringIn(data, 'name', 0, 120) &&
+        isValidOptionalStringIn(data, 'phone', 0, 20) &&
+        isValidOptionalStringIn(data, 'email', 0, 150) &&
+        isValidOptionalStringIn(data, 'villageCenter', 0, 200) &&
+        isValidOptionalBoolIn(data, 'hasCompletedOnboarding') &&
+        isValidOptionalBoolIn(data, 'termsAccepted') &&
+        isValidTimestampOrIsoIn(data, 'termsAcceptedAt') &&
+        isValidOptionalStringIn(data, 'signatureText', 0, 120) &&
+        (!('kyc' in data) || isValidOperationalKycMap(data.kyc)) &&
+        isValidOptionalNumberIn(data, 'remindersCount', 0, 100) &&
+        (!('reminders' in data) || isValidList(data.reminders, 50)) &&
+        isValidOptionalNumberIn(data, 'gdFarmerCoins', 0, 1000000) &&
+        (!('monthlyBilling' in data) || (data.monthlyBilling is map && data.monthlyBilling.keys().size() <= 15)) &&
+        (!('status' in data) || data.status in ['ACTIVE', 'SUSPENDED', 'ONBOARDING']) &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidSupportTicketSchema(data, ticketId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'id', 'ticketNumber', 'customerId', 'customerName', 'customerPhone',
+          'category', 'orderId', 'orderDetails', 'photoUrl', 'message',
+          'rating', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['id', 'customerId', 'category', 'message', 'status', 'createdAt']) &&
+        data.id is string && data.id == ticketId && data.id.size() <= 128 &&
+        isValidOptionalStringIn(data, 'ticketNumber', 0, 40) &&
+        data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128 &&
+        isValidOptionalStringIn(data, 'customerName', 0, 120) &&
+        isValidOptionalStringIn(data, 'customerPhone', 0, 20) &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        isValidNullableStringIn(data, 'orderId', 128) &&
+        isValidNullableStringIn(data, 'orderDetails', 500) &&
+        (!('photoUrl' in data) || data.photoUrl == null || isValidPhotoOrUrl(data.photoUrl)) &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 2000 &&
+        (!('rating' in data) || data.rating == null ||
+          (data.rating is string && data.rating.size() <= 16) ||
+          (data.rating is number && data.rating >= 0 && data.rating <= 10)) &&
+        data.status in ['OPEN', 'PENDING', 'SUBMITTED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] &&
+        isValidNullableStringIn(data, 'adminNotes', 2000) &&
+        isValidTimestampOrIsoIn(data, 'createdAt') &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidInvestorRecord(data) {
+      return data is map &&
+        data.keys().size() <= 30 &&
+        isValidOptionalStringIn(data, 'uid', 0, 128) &&
+        isValidOptionalStringIn(data, 'email', 0, 150) &&
+        isValidOptionalStringIn(data, 'phone', 0, 20);
+    }
+
+    function isValidCollateralRecord(data) {
+      return data is map &&
+        data.keys().size() <= 30 &&
+        isValidOptionalStringIn(data, 'uid', 0, 128) &&
+        isValidOptionalStringIn(data, 'email', 0, 150) &&
+        isValidOptionalStringIn(data, 'surveyNumber', 0, 200) &&
+        (!('investorLienAllocations' in data) || isValidList(data.investorLienAllocations, 200));
+    }
+
+    function isValidInvestorApplicationCreate(data, appId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'applicationId', 'applicantName', 'phone', 'email', 'panNumber',
+          'maskedAadhaar', 'occupation', 'address', 'nominee', 'tier',
+          'proposedAmount', 'paymentMode', 'bankDetails', 'applicationStatus',
+          'termsAccepted', 'termsAcceptedAt', 'allocatedSurveyNo', 'createdAt', 'uid'
+        ]) &&
+        hasRequiredFields([
+          'applicationId', 'applicantName', 'phone', 'email', 'panNumber',
+          'address', 'nominee', 'tier', 'proposedAmount', 'paymentMode',
+          'bankDetails', 'applicationStatus', 'termsAccepted', 'termsAcceptedAt', 'createdAt'
+        ]) &&
+        data.applicationId is string && data.applicationId == appId && data.applicationId.size() <= 40 &&
+        data.applicationStatus == 'SUBMITTED' &&
+        data.applicantName is string && data.applicantName.size() >= 2 && data.applicantName.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 20 &&
+        (data.email == '' || isValidEmail(data.email)) &&
+        data.panNumber is string && data.panNumber.size() >= 10 && data.panNumber.size() <= 16 &&
+        isValidOptionalStringIn(data, 'maskedAadhaar', 0, 32) &&
+        isValidOptionalStringIn(data, 'occupation', 0, 120) &&
+        data.address is string && data.address.size() >= 2 && data.address.size() <= 400 &&
+        isValidOptionalStringIn(data, 'allocatedSurveyNo', 0, 200) &&
+        data.nominee is map &&
+        data.nominee.keys().hasOnly(['name', 'relationship', 'phone', 'dob']) &&
+        isValidOptionalStringIn(data.nominee, 'name', 1, 120) &&
+        isValidOptionalStringIn(data.nominee, 'relationship', 1, 60) &&
+        isValidOptionalStringIn(data.nominee, 'phone', 0, 20) &&
+        isValidOptionalStringIn(data.nominee, 'dob', 0, 32) &&
+        data.tier in ['SILVER', 'GOLD', 'PLATINUM', 'DIAMOND'] &&
+        data.proposedAmount is number && data.proposedAmount > 0 && data.proposedAmount <= 1000000000 &&
+        data.paymentMode in ['RTGS', 'NEFT', 'CHEQUE'] &&
+        data.bankDetails is map &&
+        data.bankDetails.keys().hasOnly(['accountNumberMasked', 'ifsc', 'bankName']) &&
+        isValidOptionalStringIn(data.bankDetails, 'accountNumberMasked', 1, 40) &&
+        isValidOptionalStringIn(data.bankDetails, 'ifsc', 4, 20) &&
+        isValidOptionalStringIn(data.bankDetails, 'bankName', 1, 120) &&
+        data.termsAccepted == true &&
+        isValidTimestampOrIsoIn(data, 'termsAcceptedAt') &&
+        isValidTimestampOrIsoIn(data, 'createdAt') &&
+        uidUnchanged();
+    }
+
+    function isValidInvestorApplicationAdmin(data, appId) {
+      return data is map &&
+        data.keys().size() <= 30 &&
+        (!('applicationId' in data) || (data.applicationId is string && data.applicationId == appId && data.applicationId.size() <= 40)) &&
+        isValidOptionalStringIn(data, 'applicationStatus', 1, 40) &&
+        isValidOptionalStringIn(data, 'allocatedSurveyNo', 0, 300) &&
+        isValidOptionalStringIn(data, 'mortgageDeedNumber', 0, 120) &&
+        isValidOptionalStringIn(data, 'adminNotes', 0, 2000) &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidFarmerAddressMap(addr) {
+      return addr is map &&
+        addr.keys().hasOnly(['village', 'taluka', 'district', 'pincode', 'residentialAddress']) &&
+        isValidOptionalStringIn(addr, 'village', 0, 120) &&
+        isValidOptionalStringIn(addr, 'taluka', 0, 120) &&
+        isValidOptionalStringIn(addr, 'district', 0, 120) &&
+        isValidOptionalStringIn(addr, 'pincode', 0, 16) &&
+        isValidOptionalStringIn(addr, 'residentialAddress', 0, 400);
+    }
+
+    function isValidFarmerAgriMap(agri) {
+      return agri is map &&
+        agri.keys().hasOnly([
+          'occupation', 'experienceYears', 'farmingType',
+          'landAcres', 'landOwnership', 'majorCrops', 'existingCoop'
+        ]) &&
+        isValidOptionalStringIn(agri, 'occupation', 0, 100) &&
+        isValidOptionalNumberIn(agri, 'experienceYears', 0, 120) &&
+        isValidOptionalStringIn(agri, 'farmingType', 0, 100) &&
+        isValidOptionalNumberIn(agri, 'landAcres', 0, 10000) &&
+        isValidOptionalStringIn(agri, 'landOwnership', 0, 100) &&
+        isValidOptionalStringIn(agri, 'majorCrops', 0, 200) &&
+        isValidOptionalStringIn(agri, 'existingCoop', 0, 150);
+    }
+
+    function isValidFarmerLivestockMap(ls) {
+      return ls is map &&
+        ls.keys().hasOnly(['cows', 'buffaloes', 'lactatingCows', 'lactatingBuffaloes', 'breeds', 'totalLivestock']) &&
+        isValidOptionalNumberIn(ls, 'cows', 0, 100000) &&
+        isValidOptionalNumberIn(ls, 'buffaloes', 0, 100000) &&
+        isValidOptionalNumberIn(ls, 'lactatingCows', 0, 100000) &&
+        isValidOptionalNumberIn(ls, 'lactatingBuffaloes', 0, 100000) &&
+        isValidOptionalStringIn(ls, 'breeds', 0, 200) &&
+        isValidOptionalNumberIn(ls, 'totalLivestock', 0, 100000);
+    }
+
+    function isValidFarmerMilkMap(milk) {
+      return milk is map &&
+        milk.keys().hasOnly([
+          'cowMilkLPD', 'buffaloMilkLPD', 'totalDailyMilk', 'morningLPD',
+          'eveningLPD', 'supplyToGDLPD', 'currentBuyer', 'currentRate',
+          'milkingMethod', 'chillingFacility'
+        ]) &&
+        isValidOptionalNumberIn(milk, 'cowMilkLPD', 0, 100000) &&
+        isValidOptionalNumberIn(milk, 'buffaloMilkLPD', 0, 100000) &&
+        isValidOptionalNumberIn(milk, 'totalDailyMilk', 0, 100000) &&
+        isValidOptionalNumberIn(milk, 'morningLPD', 0, 100000) &&
+        isValidOptionalNumberIn(milk, 'eveningLPD', 0, 100000) &&
+        isValidOptionalNumberIn(milk, 'supplyToGDLPD', 0, 100000) &&
+        isValidOptionalStringIn(milk, 'currentBuyer', 0, 150) &&
+        isValidOptionalNumberIn(milk, 'currentRate', 0, 1000) &&
+        isValidOptionalStringIn(milk, 'milkingMethod', 0, 100) &&
+        isValidOptionalStringIn(milk, 'chillingFacility', 0, 100);
+    }
+
+    function isValidFarmerMembershipMap(mem) {
+      return mem is map &&
+        mem.keys().hasOnly([
+          'proposedAmount', 'paymentStatus', 'interestedInMembership',
+          'interestedInMilkSupply', 'preferredShift', 'expectedJoiningDate', 'referralCode'
+        ]) &&
+        isValidOptionalNumberIn(mem, 'proposedAmount', 0, 100000) &&
+        isValidOptionalStringIn(mem, 'paymentStatus', 0, 40) &&
+        isValidOptionalBoolIn(mem, 'interestedInMembership') &&
+        isValidOptionalBoolIn(mem, 'interestedInMilkSupply') &&
+        isValidOptionalStringIn(mem, 'preferredShift', 0, 40) &&
+        isValidOptionalStringIn(mem, 'expectedJoiningDate', 0, 40) &&
+        isValidNullableStringIn(mem, 'referralCode', 32);
+    }
+
+    function isValidFarmerConsentsMap(con) {
+      return con is map &&
+        con.keys().hasOnly([
+          'accurateInfo', 'termsAccepted', 'dataProcessing',
+          'marketingAccepted', 'acceptedAt', 'termsVersion', 'language'
+        ]) &&
+        isValidOptionalBoolIn(con, 'accurateInfo') &&
+        isValidOptionalBoolIn(con, 'termsAccepted') &&
+        isValidOptionalBoolIn(con, 'dataProcessing') &&
+        isValidOptionalBoolIn(con, 'marketingAccepted') &&
+        isValidOptionalStringIn(con, 'acceptedAt', 0, 64) &&
+        isValidOptionalStringIn(con, 'termsVersion', 0, 24) &&
+        isValidOptionalStringIn(con, 'language', 0, 16);
+    }
+
+    function isValidFarmerApplicationCreate(data, appId) {
+      return data is map &&
+        hasOnlyAllowedFields([
+          'applicationId', 'mobile', 'fullName', 'dob', 'altMobile', 'email',
+          'address', 'agriculturalDetails', 'livestockDetails', 'milkProduction',
+          'serviceInterests', 'membershipDetails', 'consents',
+          'applicationStatus', 'verificationStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'applicationId', 'mobile', 'fullName', 'applicationStatus', 'verificationStatus', 'createdAt'
+        ]) &&
+        data.applicationId is string && data.applicationId == appId && data.applicationId.size() <= 40 &&
+        data.applicationStatus == 'SUBMITTED' &&
+        data.verificationStatus == 'PENDING' &&
+        data.mobile is string && data.mobile.size() >= 10 && data.mobile.size() <= 20 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        isValidOptionalStringIn(data, 'dob', 0, 32) &&
+        isValidOptionalStringIn(data, 'altMobile', 0, 20) &&
+        (!('email' in data) || data.email == '' || isValidEmail(data.email)) &&
+        (!('address' in data) || isValidFarmerAddressMap(data.address)) &&
+        (!('agriculturalDetails' in data) || isValidFarmerAgriMap(data.agriculturalDetails)) &&
+        (!('livestockDetails' in data) || isValidFarmerLivestockMap(data.livestockDetails)) &&
+        (!('milkProduction' in data) || isValidFarmerMilkMap(data.milkProduction)) &&
+        (!('serviceInterests' in data) || (
+          isValidList(data.serviceInterests, 20) &&
+          (data.serviceInterests.size() < 1 || (data.serviceInterests[0] is string && data.serviceInterests[0].size() <= 80))
+        )) &&
+        (!('membershipDetails' in data) || isValidFarmerMembershipMap(data.membershipDetails)) &&
+        (!('consents' in data) || isValidFarmerConsentsMap(data.consents)) &&
+        isValidTimestampOrIsoIn(data, 'createdAt') &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidFarmerApplicationAdmin(data, appId) {
+      return data is map &&
+        data.keys().size() <= 30 &&
+        (!('applicationId' in data) || (data.applicationId is string && data.applicationId == appId && data.applicationId.size() <= 40)) &&
+        isValidOptionalStringIn(data, 'applicationStatus', 1, 40) &&
+        isValidOptionalStringIn(data, 'verificationStatus', 1, 40) &&
+        isValidTimestampOrIsoIn(data, 'updatedAt');
+    }
+
+    function isValidInvestorInquiry(data) {
+      return data is map &&
+        data.keys().size() <= 20 &&
+        hasOnlyAllowedFields([
+          'name', 'phone', 'email', 'intended_investment', 'preferred_payout',
+          'allocated_collateral', 'collateral_timeline', 'language',
+          'message', 'office_address', 'submitted_at'
+        ]) &&
+        hasRequiredFields(['name', 'phone', 'submitted_at']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 20 &&
+        isValidOptionalStringIn(data, 'email', 0, 150) &&
+        isValidOptionalStringIn(data, 'intended_investment', 0, 150) &&
+        isValidOptionalStringIn(data, 'preferred_payout', 0, 150) &&
+        isValidOptionalStringIn(data, 'allocated_collateral', 0, 200) &&
+        isValidOptionalStringIn(data, 'collateral_timeline', 0, 200) &&
+        isValidOptionalStringIn(data, 'language', 0, 16) &&
+        isValidOptionalStringIn(data, 'message', 0, 2000) &&
+        isValidOptionalStringIn(data, 'office_address', 0, 300) &&
+        isValidTimestampOrIsoIn(data, 'submitted_at');
+    }
+
+    function isValidPreRegistration(data) {
+      return data is map &&
+        data.keys().size() <= 20 &&
+        hasOnlyAllowedFields(['name', 'phone', 'area', 'preferredMilk', 'createdAt', 'source']) &&
+        hasRequiredFields(['phone', 'createdAt']) &&
+        isValidOptionalStringIn(data, 'name', 0, 120) &&
+        data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 20 &&
+        isValidOptionalStringIn(data, 'area', 0, 150) &&
+        isValidOptionalStringIn(data, 'preferredMilk', 0, 150) &&
+        isValidTimestampOrIsoIn(data, 'createdAt') &&
+        isValidOptionalStringIn(data, 'source', 0, 80);
+    }
+
+    // ========================================================================
+    // Collection Rules
+    // ========================================================================
+
+    // 1. Staff Roles Directory (Source of truth for active RBAC claims)
+    match /staff_roles/{uid} {
+      allow get: if isAdmin() || isOwner(uid);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidStaffRole(request.resource.data, uid);
+      allow delete: if isAdmin();
+    }
+
+    // 2. Public Product Catalog (Zero PII)
+    match /products/{productId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidProduct(request.resource.data, productId);
+      allow delete: if isAdmin();
+    }
+
+    // 3. Referral Code Single-Doc Lookup (Zero PII; list restricted to Admin)
+    match /referral_codes/{code} {
+      allow get: if true;
+      allow list, delete: if isAdmin();
+      allow create, update: if isAdmin() && isValidReferralCode(request.resource.data, code);
+    }
+
+    // 4. Redacted Public Collateral Certificates (Single-Doc Verify; Zero PII)
+    match /collateral_certificates/{certId} {
+      allow get: if true;
+      allow list, delete: if isAdmin();
+      allow create, update: if isAdmin() && isValidCollateralCertificate(request.resource.data, certId);
+    }
+
+    // 5. Redacted Farmer Application Status Mirror (Single-Doc Track; Zero PII)
+    match /farmer_application_status/{appId} {
+      allow get: if true;
+      allow list, delete: if isAdmin();
+      allow create: if (isAdmin() && isValidFarmerAppStatusAdmin(request.resource.data, appId)) ||
+                       isValidFarmerAppStatusCreate(request.resource.data, appId);
+      allow update: if isAdmin() && isValidFarmerAppStatusAdmin(request.resource.data, appId);
+    }
+
+    // 6. Customer User Profiles (Strict Owner-Only PII + Privilege & Balance Locks)
+    match /users/{userId} {
+      allow get: if isAdmin() || isOwner(userId);
+      allow list, delete: if isAdmin();
+      allow create: if (isAdmin() && isValidUserAdmin(request.resource.data, userId)) ||
+                       (isOwner(userId) && isValidUserCreate(request.resource.data, userId));
+      allow update: if (isAdmin() && isValidUserAdmin(request.resource.data, userId)) ||
+                       (isOwner(userId) && isValidUserUpdate(request.resource.data, resource.data, userId));
+    }
+
+    // 7. Prepaid Wallet Ledger (Admin/Server-Side Writes Only; Owner Read-Only)
+    match /wallet_transactions/{txnId} {
+      allow get: if isAdmin() ||
+                    (isSignedIn() && resource != null && 'customerId' in resource.data && resource.data.customerId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.customerId == request.auth.uid);
+      allow create: if isAdmin() && isValidWalletTxnAdmin(request.resource.data, txnId);
+      allow update: if isAdmin() && isValidWalletTxnAdmin(request.resource.data, txnId);
+      allow delete: if isAdmin();
+    }
+
+    // 8. Instant & Scheduled Orders
+    match /orders/{orderId} {
+      allow get: if isAdmin() ||
+                    hasActiveRole(['WAREHOUSE', 'OPS']) ||
+                    riderCanSeeOrder() ||
+                    (isSignedIn() && resource != null && 'customerId' in resource.data && resource.data.customerId == request.auth.uid);
+      allow list: if isAdmin() ||
+                     hasActiveRole(['WAREHOUSE', 'OPS']) ||
+                     riderCanSeeOrder() ||
+                     (isSignedIn() && resource.data.customerId == request.auth.uid);
+      // Customers cannot write orders: the server prices, charges and creates them.
+      allow create: if isAdmin() && isValidOrderAdmin(request.resource.data, orderId);
+      // A rider can only change an order they can see, and only to take it for themselves.
+      allow update: if (isAdmin() && isValidOrderAdmin(request.resource.data, orderId)) ||
+                       (staffMayTouchOrder() && staffMayChangeOrder(orderId));
+      allow delete: if isAdmin();
+    }
+
+    // 8a. The doorstep code of each order: written only by the server, read by the customer who ordered
+    // (and the admin), never by riders or the warehouse.
+    match /order_secrets/{orderId} {
+      allow get: if isAdmin() || (isSignedIn() && resource != null && resource.data.customerId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.customerId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // 8c. The live price list (HANDOVER.md, "Products & prices"). The list itself (catalog/published) is written
+    // and read by the server only: the app and the website get it from the server's /api/catalog. Every version
+    // that was published is kept in catalog_history, which only the admin can read (and nobody can write from
+    // the app), so the admin panel can show and put back an earlier price list.
+    match /catalog/{doc} {
+      allow read, write: if false;
+    }
+    match /catalog_history/{version} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // 8b. Milk plans, daily deliveries and rider pay: written only by the server.
+    match /milk_plans/{uid} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+    }
+    match /plan_deliveries/{id} {
+      allow read: if isAdmin() ||
+                     (isSignedIn() && resource.data.customerId == request.auth.uid) ||
+                     (hasActiveRole(['RIDER']) && hasMyStaffDocId() && resource.data.riderId == myStaffDocId()) ||
+                     hasActiveRole(['WAREHOUSE', 'OPS']);
+    }
+    match /rider_earnings/{id} {
+      allow read: if isAdmin() ||
+                     (hasActiveRole(['RIDER']) && hasMyStaffDocId() && resource.data.riderId == myStaffDocId());
+    }
+
+    // 8d. Cash on delivery: what each rider still has to hand over to the warehouse (rider_cash_balance, one record
+    // per rider) and every movement behind it (rider_cash). Written only by the server (HANDOVER.md, cash on delivery).
+    // A rider reads their own; the warehouse and the admin read all.
+    match /rider_cash_balance/{riderId} {
+      allow read: if isAdmin() || hasActiveRole(['WAREHOUSE', 'OPS']) ||
+                     (hasActiveRole(['RIDER']) && hasMyStaffDocId() && riderId == myStaffDocId());
+    }
+    match /rider_cash/{id} {
+      allow read: if isAdmin() || hasActiveRole(['WAREHOUSE', 'OPS']) ||
+                     (hasActiveRole(['RIDER']) && hasMyStaffDocId() && resource.data.riderId == myStaffDocId());
+    }
+
+    // 9. Daily Milk Subscriptions
+    match /subscriptions/{subId} {
+      allow get: if isAdmin() ||
+                    hasActiveRole(['RIDER', 'WAREHOUSE', 'OPS']) ||
+                    (isSignedIn() && (
+                      subId == ('sub_' + request.auth.uid) ||
+                      (resource != null && 'customerId' in resource.data && resource.data.customerId == request.auth.uid)
+                    ));
+      allow list: if isAdmin() ||
+                     hasActiveRole(['RIDER', 'WAREHOUSE', 'OPS']) ||
+                     (isSignedIn() && resource.data.customerId == request.auth.uid);
+      allow create: if (isAdmin() && isValidSubscriptionSchema(request.resource.data, subId)) ||
+                       (isSignedIn() &&
+                        (subId == ('sub_' + request.auth.uid) || request.resource.data.customerId == request.auth.uid) &&
+                        request.resource.data.customerId == request.auth.uid &&
+                        isValidSubscriptionSchema(request.resource.data, subId));
+      allow update: if (isAdmin() && isValidSubscriptionSchema(request.resource.data, subId)) ||
+                       (isSignedIn() &&
+                        (subId == ('sub_' + request.auth.uid) || resource.data.customerId == request.auth.uid) &&
+                        resource.data.customerId == request.auth.uid &&
+                        request.resource.data.customerId == resource.data.customerId &&
+                        isValidSubscriptionSchema(request.resource.data, subId));
+      allow delete: if isAdmin();
+    }
+
+    // 10. Staff Credentials & Profiles
+    match /staff_credentials/{staffId} {
+      allow get: if isAdmin() || (resource != null && isStaffOwner(resource.data));
+      allow list: if isAdmin() || isStaffOwner(resource.data);
+      allow create: if isAdmin() && isValidStaffCredentialAdmin(request.resource.data, staffId);
+      allow update: if (isAdmin() && isValidStaffCredentialAdmin(request.resource.data, staffId)) ||
+                       (isStaffOwner(resource.data) &&
+                        isValidStaffCredentialOwnerUpdate(request.resource.data));
+      allow delete: if isAdmin();
+    }
+
+    // 11. Marketing Business Associate Onboarding & Registrations
+    match /marketing_registrations/{regId} {
+      allow get: if isAdmin() ||
+                    isMyMarketingRegId(regId) ||
+                    (resource != null && isStaffOwner(resource.data));
+      allow list: if isAdmin() || isStaffOwner(resource.data);
+      allow create: if (isAdmin() && isValidMarketingRegSchema(request.resource.data, regId)) ||
+                       (isMyMarketingRegId(regId) &&
+                        isValidMarketingRegCreateUser(request.resource.data, regId));
+      allow update: if (isAdmin() && isValidMarketingRegSchema(request.resource.data, regId)) ||
+                       (isSignedIn() &&
+                        (isStaffOwner(resource.data) || isMyMarketingRegId(regId)) &&
+                        isValidMarketingRegUpdateUser(request.resource.data, regId));
+      allow delete: if isAdmin();
+    }
+
+    // 12. Marketing Leads (Scoped Strictly to Owning Marketing Staff Doc ID)
+    match /marketing_leads/{leadId} {
+      allow get: if isAdmin() ||
+                    (hasActiveRole(['MARKETING']) && hasMyStaffDocId() &&
+                     resource != null && 'staffId' in resource.data && resource.data.staffId == myStaffDocId());
+      allow list: if isAdmin() ||
+                     (hasActiveRole(['MARKETING']) && hasMyStaffDocId() && resource.data.staffId == myStaffDocId());
+      allow create: if (isAdmin() && isValidMarketingLeadSchema(request.resource.data, leadId)) ||
+                       (hasActiveRole(['MARKETING']) && hasMyStaffDocId() &&
+                        request.resource.data.staffId == myStaffDocId() &&
+                        request.resource.data.status in ['NEW', 'CONTACTED'] &&
+                        isValidMarketingLeadSchema(request.resource.data, leadId));
+      allow update: if (isAdmin() && isValidMarketingLeadSchema(request.resource.data, leadId)) ||
+                       (hasActiveRole(['MARKETING']) && hasMyStaffDocId() &&
+                        resource.data.staffId == myStaffDocId() &&
+                        request.resource.data.staffId == resource.data.staffId &&
+                        areImmutableFieldsUnchanged(['id', 'staffId', 'createdAt']) &&
+                        isValidMarketingLeadSchema(request.resource.data, leadId));
+      allow delete: if isAdmin() ||
+                       (hasActiveRole(['MARKETING']) && hasMyStaffDocId() && resource.data.staffId == myStaffDocId());
+    }
+
+    // 13. Consumer Referrals
+    match /referrals/{refId} {
+      allow get: if isAdmin() ||
+                    hasActiveRole(['MARKETING']) ||
+                    (isSignedIn() && resource != null && 'referrerId' in resource.data && resource.data.referrerId == request.auth.uid);
+      allow list: if isAdmin() ||
+                     hasActiveRole(['MARKETING']) ||
+                     (isSignedIn() && resource.data.referrerId == request.auth.uid);
+      allow create: if (isAdmin() && isValidReferralSchema(request.resource.data, refId)) ||
+                       (isSignedIn() &&
+                        request.resource.data.referrerId == request.auth.uid &&
+                        request.resource.data.status == 'PENDING' &&
+                        (!('rewardAmount' in request.resource.data) ||
+                         (request.resource.data.rewardAmount is number &&
+                          request.resource.data.rewardAmount >= 0 &&
+                          request.resource.data.rewardAmount <= 100)) &&
+                        isValidReferralSchema(request.resource.data, refId));
+      allow update: if isAdmin() && isValidReferralSchema(request.resource.data, refId);
+      allow delete: if isAdmin();
+    }
+
+    // 14. Operational Collections (Warehouse, Ops, Rider, Transporter, Supplier)
+    // A profile holds Aadhaar, PAN and bank details: a rider sees and changes only their own.
+    match /riders/{id} {
+      allow read: if isAdmin() || hasActiveRole(['WAREHOUSE', 'OPS']) || isOwnRiderProfile(id);
+      allow create: if (isAdmin() || hasActiveRole(['WAREHOUSE', 'OPS']) || isOwnRiderProfile(id)) &&
+                       isValidRiderProfile(request.resource.data, id);
+      allow update: if (isAdmin() || hasActiveRole(['WAREHOUSE', 'OPS']) ||
+                        (isOwnRiderProfile(id) && riderKeepsRecord())) &&
+                       isValidRiderProfile(request.resource.data, id);
+      allow delete: if isAdmin();
+    }
+
+    match /warehouse_batches/{id} {
+      allow read: if isAdmin() || hasActiveRole(['WAREHOUSE', 'OPS', 'RIDER']);
+      allow create, update: if (isAdmin() || hasActiveRole(['WAREHOUSE', 'OPS', 'RIDER'])) &&
+                               isValidWarehouseBatch(request.resource.data, id);
+      allow delete: if isAdmin() || hasActiveRole(['WAREHOUSE', 'OPS', 'RIDER']);
+    }
+
+    match /warehouse_wastage/{id} {
+      allow read: if isAdmin() || hasActiveRole(['WAREHOUSE', 'OPS', 'RIDER']);
+      allow create, update: if (isAdmin() || hasActiveRole(['WAREHOUSE', 'OPS', 'RIDER'])) &&
+                               isValidWarehouseWastage(request.resource.data, id);
+      allow delete: if isAdmin() || hasActiveRole(['WAREHOUSE', 'OPS', 'RIDER']);
+    }
+
+    match /daily_routes/{id} {
+      allow read: if isAdmin() || hasActiveRole(['WAREHOUSE', 'OPS', 'RIDER']);
+      allow create, update: if (isAdmin() || hasActiveRole(['WAREHOUSE', 'OPS', 'RIDER'])) &&
+                               isValidDailyRoute(request.resource.data, id);
+      allow delete: if isAdmin() || hasActiveRole(['WAREHOUSE', 'OPS', 'RIDER']);
+    }
+
+    match /warehouse_managers/{id} {
+      allow read: if isAdmin() || hasActiveRole(['WAREHOUSE', 'OPS']);
+      allow create: if (isAdmin() && isValidWarehouseManager(request.resource.data, id)) ||
+                       (isWarehouseSelf(id) && isValidWarehouseSelfCreate(request.resource.data, id));
+      allow update: if (isAdmin() && isValidWarehouseManager(request.resource.data, id)) ||
+                       (isWarehouseSelf(id) && isValidWarehouseSelfUpdate(id));
+      allow delete: if isAdmin();
+    }
+
+    match /transport_trips/{id} {
+      allow read: if isAdmin() || hasActiveRole(['TRANSPORTER', 'WAREHOUSE', 'OPS']);
+      allow create, update: if (isAdmin() || hasActiveRole(['TRANSPORTER', 'WAREHOUSE', 'OPS'])) &&
+                               isValidTransportTrip(request.resource.data, id);
+      allow delete: if isAdmin() || hasActiveRole(['TRANSPORTER', 'WAREHOUSE', 'OPS']);
+    }
+
+    match /transporter_profiles/{id} {
+      allow read: if isAdmin() || hasActiveRole(['TRANSPORTER', 'WAREHOUSE', 'OPS']);
+      allow create, update: if (isAdmin() || hasActiveRole(['TRANSPORTER', 'WAREHOUSE', 'OPS'])) &&
+                               isValidTransporterProfile(request.resource.data, id);
+      allow delete: if isAdmin() || hasActiveRole(['TRANSPORTER', 'WAREHOUSE', 'OPS']);
+    }
+
+    match /supplier_entries/{id} {
+      allow read: if isAdmin() || hasActiveRole(['SUPPLIER', 'WAREHOUSE', 'OPS']);
+      allow create, update: if (isAdmin() || hasActiveRole(['SUPPLIER', 'WAREHOUSE', 'OPS'])) &&
+                               isValidSupplierEntry(request.resource.data, id);
+      allow delete: if isAdmin() || hasActiveRole(['SUPPLIER', 'WAREHOUSE', 'OPS']);
+    }
+
+    match /supplier_profiles/{id} {
+      allow read: if isAdmin() || hasActiveRole(['SUPPLIER', 'WAREHOUSE', 'OPS']);
+      allow create, update: if (isAdmin() || hasActiveRole(['SUPPLIER', 'WAREHOUSE', 'OPS'])) &&
+                               isValidSupplierProfile(request.resource.data, id);
+      allow delete: if isAdmin() || hasActiveRole(['SUPPLIER', 'WAREHOUSE', 'OPS']);
+    }
+
+    // 15. Customer Support Tickets
+    match /supportTickets/{ticketId} {
+      allow get: if isAdmin() ||
+                    (isSignedIn() && resource != null && 'customerId' in resource.data && resource.data.customerId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.customerId == request.auth.uid);
+      allow create: if (isAdmin() && isValidSupportTicketSchema(request.resource.data, ticketId)) ||
+                       (isSignedIn() &&
+                        request.resource.data.customerId == request.auth.uid &&
+                        request.resource.data.status in ['OPEN', 'PENDING', 'SUBMITTED'] &&
+                        !('adminNotes' in request.resource.data) &&
+                        isValidSupportTicketSchema(request.resource.data, ticketId));
+      allow update: if isAdmin() && isValidSupportTicketSchema(request.resource.data, ticketId);
+      allow delete: if isAdmin();
+    }
+
+    // 16. Authenticated Investor Records & Collateral Records
+    match /investors/{invId} {
+      allow get: if isAdmin() || isOwner(invId) || (resource != null && (
+        isDocOwner() ||
+        (isSignedIn() &&
+         'email' in resource.data &&
+         'email' in request.auth.token &&
+         'email_verified' in request.auth.token &&
+         request.auth.token.email != null &&
+         request.auth.token.email_verified == true &&
+         resource.data.email == request.auth.token.email)
+      ));
+      allow list: if isAdmin() || isDocOwner() || (isSignedIn() && (
+        'email' in resource.data &&
+        'email' in request.auth.token &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email != null &&
+        request.auth.token.email_verified == true &&
+        resource.data.email == request.auth.token.email
+      ));
+      allow create, update: if isAdmin() && isValidInvestorRecord(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /collateralRecords/{recId} {
+      allow get: if isAdmin() || isOwner(recId) || (resource != null && (
+        isDocOwner() ||
+        (isSignedIn() &&
+         'email' in resource.data &&
+         'email' in request.auth.token &&
+         'email_verified' in request.auth.token &&
+         request.auth.token.email != null &&
+         request.auth.token.email_verified == true &&
+         resource.data.email == request.auth.token.email)
+      ));
+      allow list: if isAdmin() || isDocOwner() || (isSignedIn() && (
+        'email' in resource.data &&
+        'email' in request.auth.token &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email != null &&
+        request.auth.token.email_verified == true &&
+        resource.data.email == request.auth.token.email
+      ));
+      allow create, update: if isAdmin() && isValidCollateralRecord(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // 17. Investor Onboarding Applications (Public Submit; Owner/Admin Read)
+    match /investorApplications/{appId} {
+      allow get: if isAdmin() || (resource != null && isDocOwner());
+      allow list: if isAdmin() || isDocOwner();
+      allow create: if (isAdmin() && isValidInvestorApplicationAdmin(request.resource.data, appId)) ||
+                       isValidInvestorApplicationCreate(request.resource.data, appId);
+      allow update: if isAdmin() && isValidInvestorApplicationAdmin(request.resource.data, appId);
+      allow delete: if isAdmin();
+    }
+
+    // 18. Farmer FPC Applications (Public Submit; Admin-Only Read/Manage)
+    match /farmerApplications/{appId} {
+      allow read, delete: if isAdmin();
+      allow create: if (isAdmin() && isValidFarmerApplicationAdmin(request.resource.data, appId)) ||
+                       isValidFarmerApplicationCreate(request.resource.data, appId);
+      allow update: if isAdmin() && isValidFarmerApplicationAdmin(request.resource.data, appId);
+    }
+
+    // 19. Public Lead/Inquiry Intake Forms (Write-Only for Public; Admin Manage)
+    match /investorInquiries/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if isValidInvestorInquiry(request.resource.data);
+      allow update: if isAdmin() && isValidInvestorInquiry(request.resource.data);
+    }
+
+    match /pre_registrations/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if isValidPreRegistration(request.resource.data);
+      allow update: if isAdmin() && isValidPreRegistration(request.resource.data);
+    }
+
+    // Staff login passwords: admin can read/write; a staff member may only update
+    // their own password after changing it in their app.
+    match /staff_secrets/{staffId} {
+      allow get, create, delete: if isAdmin();
+      allow list: if isAdmin() || (isSignedIn() && resource.data.authUid == request.auth.uid);
+      allow update: if isAdmin() ||
+        (isSignedIn() &&
+         resource.data.authUid == request.auth.uid &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['password', 'updatedAt']) &&
+         request.resource.data.password is string &&
+         request.resource.data.password.size() >= 6);
+    }
+
+    // 20. Default Catch-All Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

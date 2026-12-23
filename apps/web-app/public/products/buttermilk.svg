@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg-bm" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F2FAFA"/>
+      <stop offset="100%" stop-color="#E0F3F3"/>
+    </linearGradient>
+    <filter id="shadow-bm" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#0E4B4B" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+  <rect width="400" height="400" rx="36" fill="url(#bg-bm)"/>
+  <ellipse cx="200" cy="336" rx="80" ry="15" fill="#0B3030" opacity="0.08"/>
+  <g filter="url(#shadow-bm)">
+    <!-- Glass Shape -->
+    <path d="M152 110 L166 316 C168 326 176 332 188 332 L212 332 C224 332 232 326 234 316 L248 110 Z" fill="#FFFFFF" fill-opacity="0.5" stroke="#FFFFFF" stroke-width="2"/>
+    <!-- Buttermilk Liquid -->
+    <path d="M156 140 L168 314 C169 322 176 328 186 328 L214 328 C224 328 231 322 232 314 L244 140 Z" fill="#FFFFFF"/>
+    <!-- Mint sprig & spices -->
+    <circle cx="186" cy="138" r="2" fill="#388E3C"/>
+    <circle cx="210" cy="144" r="2" fill="#795548"/>
+    <circle cx="196" cy="142" r="1.5" fill="#388E3C"/>
+    <!-- Label -->
+    <rect x="160" y="210" width="80" height="48" rx="8" fill="#E0F2F1" stroke="#B2DFDB" stroke-width="1.5"/>
+    <text x="200" y="234" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="900" fill="#00695C" text-anchor="middle">BUTTERMILK</text>
+    <text x="200" y="248" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="8" font-weight="700" fill="#004D40" text-anchor="middle">SPICED CHAAS</text>
+  </g>
+</svg>

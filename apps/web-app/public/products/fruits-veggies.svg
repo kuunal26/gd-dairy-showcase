@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg-fv" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F4FAF5"/>
+      <stop offset="100%" stop-color="#E2F2E5"/>
+    </linearGradient>
+    <filter id="shadow-fv" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#184D23" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+  <rect width="400" height="400" rx="36" fill="url(#bg-fv)"/>
+  <ellipse cx="200" cy="336" rx="100" ry="16" fill="#0C2911" opacity="0.08"/>
+  <g filter="url(#shadow-fv)">
+    <!-- Produce Basket -->
+    <path d="M124 230 L140 310 C142 320 152 326 164 326 L236 326 C248 326 258 320 260 310 L276 230 Z" fill="#D7B58C" stroke="#B89468" stroke-width="2"/>
+    <!-- Basket Weave Pattern -->
+    <line x1="144" y1="260" x2="256" y2="260" stroke="#B89468" stroke-width="1.5"/>
+    <line x1="148" y1="290" x2="252" y2="290" stroke="#B89468" stroke-width="1.5"/>
+    <!-- Fresh Tomatoes -->
+    <circle cx="170" cy="216" r="24" fill="#E53935"/>
+    <circle cx="178" cy="210" r="5" fill="#FFFFFF" opacity="0.4"/>
+    <!-- Carrot -->
+    <polygon points="230,160 216,236 244,236" fill="#FB8C00"/>
+    <path d="M230 160 L234 140 M230 160 L226 142" stroke="#43A047" stroke-width="2.5" stroke-linecap="round"/>
+    <!-- Leafy Greens in background -->
+    <circle cx="200" cy="184" r="32" fill="#43A047"/>
+    <circle cx="180" cy="174" r="26" fill="#2E7D32"/>
+    <circle cx="220" cy="178" r="24" fill="#66BB6A"/>
+    <!-- Label -->
+    <rect x="150" y="270" width="100" height="34" rx="8" fill="#2E7D32"/>
+    <text x="200" y="288" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="900" fill="#FFFFFF" text-anchor="middle">FARM HARVEST</text>
+    <text x="200" y="298" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="7" font-weight="700" fill="#E8F5E9" text-anchor="middle">CHEMICAL FREE</text>
+  </g>
+</svg>

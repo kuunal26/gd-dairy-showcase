@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg-but" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF5"/>
+      <stop offset="100%" stop-color="#FBF4DD"/>
+    </linearGradient>
+    <linearGradient id="but-yellow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF2A3"/>
+      <stop offset="100%" stop-color="#FCDA60"/>
+    </linearGradient>
+    <filter id="shadow-but" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#8C7A28" flood-opacity="0.14"/>
+    </filter>
+  </defs>
+  <rect width="400" height="400" rx="36" fill="url(#bg-but)"/>
+  <ellipse cx="200" cy="316" rx="100" ry="18" fill="#736015" opacity="0.08"/>
+  <g filter="url(#shadow-but)">
+    <!-- Butter dish base -->
+    <rect x="110" y="254" width="180" height="34" rx="12" fill="#FFFFFF" stroke="#EAE0C4" stroke-width="2"/>
+    <!-- Butter Block Isometric/Curved -->
+    <rect x="130" y="160" width="140" height="96" rx="14" fill="url(#but-yellow)"/>
+    <path d="M130 174 C130 160 144 160 158 160 L242 160 C256 160 270 160 270 174 L270 196 L130 196 Z" fill="#FFF9C9"/>
+    <!-- Stamp -->
+    <rect x="160" y="200" width="80" height="42" rx="8" fill="#FFFFFF" opacity="0.8"/>
+    <text x="200" y="222" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="900" fill="#B38A12" text-anchor="middle">BUTTER</text>
+    <text x="200" y="235" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="8" font-weight="700" fill="#66521A" text-anchor="middle">FARM FRESH · 100g</text>
+  </g>
+</svg>

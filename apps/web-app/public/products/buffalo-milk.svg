@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg-buf" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F0F6FB"/>
+      <stop offset="100%" stop-color="#E2EDF7"/>
+    </linearGradient>
+    <linearGradient id="cap-buf" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1B3E60"/>
+      <stop offset="100%" stop-color="#0E2338"/>
+    </linearGradient>
+    <filter id="shadow-buf" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#0F2840" flood-opacity="0.14"/>
+    </filter>
+  </defs>
+  <rect width="400" height="400" rx="36" fill="url(#bg-buf)"/>
+  <ellipse cx="200" cy="336" rx="90" ry="16" fill="#002D4C" opacity="0.08"/>
+  <g filter="url(#shadow-buf)">
+    <rect x="176" y="70" width="48" height="22" rx="6" fill="url(#cap-buf)"/>
+    <rect x="180" y="92" width="40" height="10" rx="2" fill="#D2E3F0"/>
+    <path d="M182 102 C182 130 150 148 142 180 L142 300 C142 316 154 326 170 326 L230 326 C246 326 258 316 258 300 L258 180 C250 148 218 130 218 102 Z" fill="#FFFFFF"/>
+    <!-- Label -->
+    <rect x="154" y="208" width="92" height="76" rx="10" fill="#E8F1F8" stroke="#CADDEB" stroke-width="1.5"/>
+    <rect x="180" y="218" width="40" height="6" rx="3" fill="#1B3E60"/>
+    <text x="200" y="244" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="800" fill="#1B3E60" text-anchor="middle">BUFFALO MILK</text>
+    <text x="200" y="260" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9" font-weight="600" fill="#53667A" text-anchor="middle">6.5% FAT · 500 mL</text>
+    <circle cx="200" cy="272" r="3" fill="#0079BF"/>
+  </g>
+  <path d="M158 180 C158 160 164 148 172 136" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.8"/>
+</svg>

@@ -1,0 +1,169 @@
+baseline/App.tsx:26	ARRAY	Home
+baseline/App.tsx:26	ARRAY	Subscriptions
+baseline/App.tsx:26	ARRAY	Cart
+baseline/App.tsx:26	ARRAY	Orders
+baseline/App.tsx:26	ARRAY	Profile
+baseline/App.tsx:162	COND	`${tr('Customer')} ${session.phone.slice(-4)}`
+baseline/App.tsx:282	ARRAY	Home
+baseline/App.tsx:282	ARRAY	Categories
+baseline/App.tsx:282	ARRAY	Orders
+baseline/App.tsx:287	COND	GD Dairy
+baseline/App.tsx:304	JSXEXPR	`gd-portal ${showDock ? 'has-dock' : ''}`
+baseline/App.tsx:317	ARRAY	Wallet
+baseline/App.tsx:317	ARRAY	Rewards
+baseline/App.tsx:317	ARRAY	Support
+baseline/App.tsx:371	JSXEXPR	`gd-page ${narrow ? 'gd-page--narrow' : ''}`
+baseline/App.tsx:474	TEXT	WhatsApp
+baseline/App.tsx:478	TEXT	+91 00000 00000 · admin@gddairy.in
+baseline/App.tsx:480	TEXT	GDBIOGAS - GD DAIRY · FSSAI FSSAI-LICENCE-NUMBER
+baseline/App.tsx:482	TEXT	Registered address
+baseline/App.tsx:501	TEXT	GDBIOGAS - GD DAIRY · FSSAI FSSAI-LICENCE-NUMBER
+baseline/App.tsx:504	ARRAY	Milk plan deliveries are made between 6–9 AM and 5:30–7:30 PM.
+baseline/App.tsx:505	ARRAY	Change or pause a plan by 9 PM the night before (morning) or 3 PM the same day (evening).
+baseline/App.tsx:506	ARRAY	Payments and wallet recharges are processed by RBI-authorised payment gateways.
+baseline/App.tsx:509	ARRAY	We use your name, phone number and delivery location only to deliver your orders and run your account.
+baseline/App.tsx:510	ARRAY	If you ask to be told when we reach your area, we keep your number and approximate area only for that.
+baseline/App.tsx:511	ARRAY	We do not sell or rent customer information. Payments are processed by the payment gateway over a secure connection.
+baseline/account.tsx:40	ARRAY	English
+baseline/account.tsx:40	ARRAY	मराठी
+baseline/account.tsx:40	COND	मराठी
+baseline/account.tsx:40	COND	English
+baseline/account.tsx:122	COND	`+91 ${data.phone}`
+baseline/account.tsx:179	PROP title	`${tr('Milk plan')}: ${tr(data.subscription.status)}`
+baseline/account.tsx:180	PROP text	`${String(data.subscription.product).split(' + ').map((n) => tr(n)).join(' + ')} · ${tr('{litres} L a day', { litres: data.subscription.quantity })}`
+baseline/area.tsx:29	COND	`${pin.lat.toFixed(2)}, ${pin.lng.toFixed(2)} · ${distanceKm(HUB, pin).toFixed(1)} km`
+baseline/area.tsx:29	COND	location not shared
+baseline/customer.tsx:45	ARRAY	GD Wallet (Prepaid)
+baseline/customer.tsx:46	ARRAY	UPI / Google Pay / Cards
+baseline/customer.tsx:47	ARRAY	Cash on delivery
+baseline/customer.tsx:52	COND	Instant Delivery (15 Mins)
+baseline/customer.tsx:52	COND	Next delivery round
+baseline/customer.tsx:105	COND	`Customer ${session.phone.slice(-4)}`
+baseline/customer.tsx:105	COND	GD Customer
+baseline/customer.tsx:125	COND	`${session.address.flatNo ? session.address.flatNo + ', ' : ''}${session.address.society}, ${session.address.area || 'Satara'}`
+baseline/customer.tsx:125	OR	Satara
+baseline/customer.tsx:175	COND	`${data.address.flatNo ? data.address.flatNo + ', ' : ''}${data.address.society}, ${data.address.area || ''}, ${data.address.city || 'Satara'}`
+baseline/customer.tsx:175	OR	Satara
+baseline/customer.tsx:201	OR	Wallet
+baseline/customer.tsx:219	OR	Milk
+baseline/customer.tsx:221	COND	Morning
+baseline/customer.tsx:221	COND	Evening
+baseline/customer.tsx:224	COND	Active
+baseline/customer.tsx:224	COND	Paused tomorrow
+baseline/customer.tsx:260	OR	1 unit
+baseline/customer.tsx:270	COND	`${o.deliveryAddress.society || ''}, ${o.deliveryAddress.area || ''}`
+baseline/customer.tsx:271	COND	Instant Delivery
+baseline/customer.tsx:271	COND	Morning
+baseline/customer.tsx:272	OR	Prepaid
+baseline/customer.tsx:275	OR	Confirmed
+baseline/customer.tsx:334	COND	Subscription saved
+baseline/customer.tsx:450	OR	Consumer
+baseline/customer.tsx:531	COND	`${matchedOrder.lines?.map((l: any) => `${l.quantity}× ${l.name}`).join(', ') || 'Dairy Products'} (₹${matchedOrder.total})`
+baseline/customer.tsx:531	OR	Dairy Products
+baseline/customer.tsx:645	PROP description	`Cashfree PG Recharge (${cfOrderId})`
+baseline/customer.tsx:849	PROP note	`GD Dairy Order (${count} items)`
+baseline/customer.tsx:1082	JSXEXPR	`${tr(product.name)} ${tr(unit)}`
+baseline/customer.tsx:1119	JSXEXPR	`${tr(line.name)} ${tr(line.unit)}`
+baseline/customer.tsx:1201	COND	`${tr('Balance {amount}', { amount: rupees(state.balance) })}${walletShort ? ` · ${tr('not enough')}` : ''}`
+baseline/customer.tsx:1201	COND	` · ${tr('not enough')}`
+baseline/customer.tsx:1304	ARRAY	Zero Disturbance Guarantee
+baseline/customer.tsx:1304	ARRAY	Delivery partners do not ring doorbells for morning milk. Pouches are placed safely in your dedicated GD insulated bag.
+baseline/customer.tsx:1305	ARRAY	Cold Chain Integrity (4°C)
+baseline/customer.tsx:1305	ARRAY	Chilled at GD Central Warehouse (17, Hub Building, Khed) within 2 hours of milking and transported in refrigerated crates to preserve pure A2 enzymes and taste.
+baseline/customer.tsx:1306	ARRAY	Watermarked Photo Proof
+baseline/customer.tsx:1306	ARRAY	Rider captures a GPS and timestamp-verified photo of the doorstep bag upon completion. Visible in your order history.
+baseline/customer.tsx:1378	ARRAY	`${tr('Order')} #${orderNo(order)}`
+baseline/customer.tsx:1380	ARRAY	`${tr('Total')}: ${rupees(order.total)}`
+baseline/customer.tsx:1381	ARRAY	`${tr('Status')}: ${statusText(order.status)}`
+baseline/customer.tsx:1462	PROP note	`GD Dairy Wallet Recharge ₹${credit}`
+baseline/customer.tsx:1485	JSXEXPR	`gd-badge ${item.amount < 0 ? 'gd-badge--sun' : ''}`
+baseline/customer.tsx:1491	JSXEXPR	`gd-item__end ${item.amount < 0 ? '' : 'text-[#176B49]'}`
+baseline/customer.tsx:1596	ARRAY	Order Issue
+baseline/customer.tsx:1596	ARRAY	Replacement request
+baseline/customer.tsx:1596	ARRAY	Refund request
+baseline/customer.tsx:1596	ARRAY	Feedback
+baseline/customer.tsx:1596	ARRAY	General Enquiry
+baseline/customer.tsx:1696	JSXEXPR	`gd-pill ${ticket.status === 'RESOLVED' ? 'gd-pill--leaf' : 'gd-pill--amber'}`
+baseline/customer.tsx:1720	TEXT	WhatsApp
+baseline/customer.tsx:1776	ARRAY	All
+baseline/customer.tsx:1776	OR	All
+baseline/home.tsx:13	PROP title	Fresh milk
+baseline/home.tsx:13	ARRAY	Cow Milk
+baseline/home.tsx:13	ARRAY	Buffalo Milk
+baseline/home.tsx:13	ARRAY	Desi Cow Milk
+baseline/home.tsx:14	PROP title	Milk products
+baseline/home.tsx:14	ARRAY	Paneer
+baseline/home.tsx:14	ARRAY	Curd
+baseline/home.tsx:14	ARRAY	Cultured Cow Ghee
+baseline/home.tsx:14	ARRAY	Butter
+baseline/home.tsx:14	ARRAY	Buttermilk
+baseline/home.tsx:14	ARRAY	Lassi
+baseline/home.tsx:15	PROP title	Sweets
+baseline/home.tsx:15	ARRAY	Shrikhand
+baseline/home.tsx:15	ARRAY	Aamrakhand
+baseline/home.tsx:15	ARRAY	Basundi
+baseline/home.tsx:15	ARRAY	Khawa
+baseline/plan.tsx:294	PROP note	`GD Dairy milk plan: wallet ₹${res.shortfall}`
+baseline/plan.tsx:336	JSXEXPR	`gd-pill ${live.status === 'ACTIVE' ? 'gd-pill--leaf' : 'gd-pill--amber'}`
+baseline/plan.tsx:351	COND	` · ${tr('Delivery partner: {name}', { name: live.riderName })}`
+baseline/plan.tsx:438	JSXEXPR	`${tr('Less')}: ${tr(m.name)} (${slotLabel(slot)})`
+baseline/plan.tsx:440	JSXEXPR	`${tr('More')}: ${tr(m.name)} (${slotLabel(slot)})`
+baseline/plan.tsx:470	COND	`📍 ${tr('Location added · update')}`
+baseline/portal.tsx:27	JSXEXPR	`gd-photo ${hero ? 'gd-photo--hero' : ''}`
+baseline/portal.tsx:104	JSXEXPR	`gd-chips ${wrap ? 'gd-chips--wrap' : ''}`
+baseline/portal.tsx:134	JSXEXPR	`gd-step ${large ? 'gd-step--lg' : ''}`
+baseline/portal.tsx:216	JSXEXPR	`gd-search ${wideOnly ? 'gd-search--wide' : ''}`
+baseline/portal.tsx:328	COND	English
+baseline/portal.tsx:328	COND	मराठी
+baseline/portal.tsx:348	ARRAY	Wallet
+baseline/portal.tsx:349	ARRAY	GD Coins
+baseline/portal.tsx:350	ARRAY	Help & support
+baseline/portal.tsx:379	TEXT	GD Dairy
+baseline/portal.tsx:434	ATTR aria-label	Main
+baseline/portal.tsx:442	COND	`${label} (${badge})`
+baseline/signin.tsx:61	OR	Business Associate
+baseline/signin.tsx:91	OR	That code is wrong or has expired.
+baseline/signin.tsx:158	JSXEXPR	`${field} mt-1 uppercase`
+baseline/storefront.tsx:24	ARRAY	Home
+baseline/storefront.tsx:24	ARRAY	Home
+baseline/storefront.tsx:25	ARRAY	Categories
+baseline/storefront.tsx:25	ARRAY	Categories
+baseline/storefront.tsx:26	ARRAY	Subscriptions
+baseline/storefront.tsx:26	ARRAY	Milk plan
+baseline/storefront.tsx:27	ARRAY	Cart
+baseline/storefront.tsx:27	ARRAY	Cart
+baseline/storefront.tsx:28	ARRAY	Orders
+baseline/storefront.tsx:28	ARRAY	Orders
+baseline/storefront.tsx:29	ARRAY	Profile
+baseline/storefront.tsx:29	ARRAY	Account
+baseline/storefront.tsx:32	ARRAY	Wallet
+baseline/storefront.tsx:32	ARRAY	Wallet
+baseline/storefront.tsx:33	ARRAY	Rewards
+baseline/storefront.tsx:33	ARRAY	GD Coins
+baseline/storefront.tsx:36	ARRAY	Area
+baseline/storefront.tsx:36	ARRAY	Do we deliver to you?
+baseline/storefront.tsx:37	ARRAY	Support
+baseline/storefront.tsx:37	ARRAY	Help & support
+baseline/storefront.tsx:38	ARRAY	Farmer company (FPC)
+baseline/storefront.tsx:51	TEXT	GD Dairy
+baseline/storefront.tsx:68	COND	English
+baseline/storefront.tsx:68	COND	मराठी
+baseline/storefront.tsx:75	COND	Logout
+baseline/storefront.tsx:75	COND	Login
+baseline/ui.tsx:53	JSXEXPR	`leading-normal ${className}`
+baseline/ui.tsx:145	JSXEXPR	`shrink-0 ${className}`
+baseline/ui.tsx:183	COND	opacity-60 cursor-not-allowed shadow-none
+baseline/ui.tsx:285	COND	Hide password
+baseline/ui.tsx:285	COND	Show password
+baseline/ui.tsx:312	COND	cursor-pointer active:scale-[0.99] hover:border-[#CFE6BF]
+baseline/ui.tsx:335	JSXEXPR	`tracking-tight ${className}`
+components/LiveRiderTrackingMap.tsx:96	PROP title	`${riderName || tr('Delivery Partner')} 🛵`
+components/LiveRiderTrackingMap.tsx:166	JSXEXPR	`font-bold ${
+                isPreparing ? 'text-white' : 'text-white/70'
+              }`
+components/LiveRiderTrackingMap.tsx:180	JSXEXPR	`font-bold ${isPacked ? 'text-white' : 'text-white/70'}`
+components/LiveRiderTrackingMap.tsx:192	JSXEXPR	`font-bold ${isOut ? 'text-white' : 'text-white/70'}`
+components/LiveRiderTrackingMap.tsx:204	JSXEXPR	`font-bold ${
+                isDelivered ? 'text-white' : 'text-white/70'
+              }`
+lib/i18n.ts:22	OR	Confirmed

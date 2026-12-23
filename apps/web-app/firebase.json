@@ -1,0 +1,390 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "hosting": {
+    "public": "out",
+    "cleanUrls": true,
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "/admin",
+        "destination": "/admin.html"
+      },
+      {
+        "source": "/admin/**",
+        "destination": "/admin.html"
+      },
+      {
+        "source": "/fpc",
+        "destination": "/fpc.html"
+      },
+      {
+        "source": "/fpc/benefits",
+        "destination": "/fpc/benefits.html"
+      },
+      {
+        "source": "/fpc/register",
+        "destination": "/fpc/register.html"
+      },
+      {
+        "source": "/fpc/terms",
+        "destination": "/fpc/terms.html"
+      },
+      {
+        "source": "/fpc/track",
+        "destination": "/fpc/track.html"
+      },
+      {
+        "source": "/gramshakti",
+        "destination": "/gramshakti/index.html"
+      },
+      {
+        "source": "/gdgramshakti",
+        "destination": "/gdgramshakti/index.html"
+      },
+      {
+        "source": "/gd-farm",
+        "destination": "/gd-farm/index.html"
+      },
+      {
+        "source": "/gd-farmer-guest-house",
+        "destination": "/gd-farmer-guest-house/index.html"
+      },
+      {
+        "source": "/gdbiogas",
+        "destination": "/gdbiogas/index.html"
+      },
+      {
+        "source": "/gdverse",
+        "destination": "/gdverse/index.html"
+      },
+      {
+        "source": "/invest",
+        "destination": "/invest.html"
+      },
+      {
+        "source": "/invest/land",
+        "destination": "/invest/land.html"
+      },
+      {
+        "source": "/invest/collateral",
+        "destination": "/invest/collateral.html"
+      },
+      {
+        "source": "/invest/calculator",
+        "destination": "/invest/calculator.html"
+      },
+      {
+        "source": "/invest/documents",
+        "destination": "/invest/documents.html"
+      },
+      {
+        "source": "/invest/apply",
+        "destination": "/invest/apply.html"
+      },
+      {
+        "source": "/invest/esg",
+        "destination": "/invest/esg.html"
+      },
+      {
+        "source": "/invest/governance",
+        "destination": "/invest/governance.html"
+      },
+      {
+        "source": "/invest/story",
+        "destination": "/invest/story.html"
+      },
+      {
+        "source": "/verify",
+        "destination": "/verify.html"
+      },
+      {
+        "source": "/verify/**",
+        "destination": "/verify.html"
+      },
+      {
+        "source": "/warehouse",
+        "destination": "/warehouse.html"
+      },
+      {
+        "source": "/rider",
+        "destination": "/rider.html"
+      },
+      {
+        "source": "/marketing",
+        "destination": "/marketing.html"
+      },
+      {
+        "source": "/marketing/**",
+        "destination": "/marketing.html"
+      },
+      {
+        "source": "/app",
+        "destination": "/app.html"
+      },
+      {
+        "source": "/app/**",
+        "destination": "/app.html"
+      },
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ],
+    "headers": [
+      {
+        "source": "/_next/static/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=31536000, immutable"
+          }
+        ]
+      },
+      {
+        "source": "**/*.@(html|json)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/admin",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/invest",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/invest/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/projects/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/verify",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/verify/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/assets/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=86400"
+          }
+        ]
+      },
+      {
+        "source": "/gramshakti/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/gdgramshakti/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/gd-farm/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/gd-farmer-guest-house/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/gdbiogas/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/@(app|rider|warehouse|marketing|terms|privacy|refund|delivery|shipping|legal|contact|ops|partner|fpc|investor|gdbiogas-aif|satara-10000cr)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/@(app|marketing|fpc|investor|gdbiogas-aif|satara-10000cr)/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/@(products|fresh|portal|images|banners)/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=604800"
+          }
+        ]
+      },
+      {
+        "source": "/assets/img/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=604800"
+          }
+        ]
+      },
+      {
+        "source": "/@(logo.png|icon.png|icon-192.png|icon-512.png)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=604800"
+          }
+        ]
+      },
+      {
+        "source": "/@(admin|rider|warehouse|marketing|ops|partner)",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          }
+        ]
+      },
+      {
+        "source": "/@(admin|marketing)/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          }
+        ]
+      },
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "strict-origin-when-cross-origin"
+          },
+          {
+            "key": "Permissions-Policy",
+            "value": "geolocation=(self), camera=(self), microphone=()"
+          }
+        ]
+      },
+      {
+        "source": "/@(app|admin|rider|warehouse|marketing)",
+        "headers": [
+          {
+            "key": "X-Frame-Options",
+            "value": "SAMEORIGIN"
+          }
+        ]
+      },
+      {
+        "source": "/@(app|admin|marketing)/**",
+        "headers": [
+          {
+            "key": "X-Frame-Options",
+            "value": "SAMEORIGIN"
+          }
+        ]
+      }
+    ]
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "GD Dairy",
+        "supportEmail": "admin@gddairy.in",
+        "authorizedRedirectUris": [
+          "https://YOUR_PROJECT.firebaseapp.com/__/auth/handler",
+          "https://gddairy.in/__/auth/handler",
+          "https://YOUR_PROJECT.web.app/__/auth/handler",
+          "http://localhost:3000"
+        ]
+      }
+    }
+  }
+}

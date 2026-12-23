@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["DOM", "DOM.Iterable", "ESNext"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "baseUrl": ".",
+    "paths": {
+      "@milk-dist/shared-types": ["packages/shared-types/dist/index.d.ts"],
+      "@milk-dist/validation": ["packages/validation/dist/index.d.ts"],
+      "@milk-dist/business-rules": ["packages/business-rules/dist/index.d.ts"],
+      "@milk-dist/ui": ["packages/ui/dist/index.d.ts"]
+    }
+  }
+}

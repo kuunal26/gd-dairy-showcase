@@ -1,0 +1,24 @@
+{
+  "version": 2,
+  "functions": {
+    "api/whatsapp.mjs": {
+      "maxDuration": 300
+    },
+    "api/ops.js": {
+      "maxDuration": 60
+    },
+    "api/enquiry.js": {
+      "maxDuration": 30
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/whatsapp",
+      "schedule": "30 4 * * *"
+    },
+    {
+      "path": "/api/whatsapp?second=1",
+      "schedule": "30 6 * * *"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "GD Gramshakti",
+  "short_name": "GD Gramshakti",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FBF9EE",
+  "theme_color": "#137A3B",
+  "icons": [
+    { "src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

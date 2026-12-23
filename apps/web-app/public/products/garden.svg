@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg-gar" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F7F9F6"/>
+      <stop offset="100%" stop-color="#E8EFE5"/>
+    </linearGradient>
+    <linearGradient id="kraft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#CBB18E"/>
+      <stop offset="100%" stop-color="#A58964"/>
+    </linearGradient>
+    <filter id="shadow-gar" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#283A20" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+  <rect width="400" height="400" rx="36" fill="url(#bg-gar)"/>
+  <ellipse cx="200" cy="336" rx="90" ry="16" fill="#1B2815" opacity="0.08"/>
+  <g filter="url(#shadow-gar)">
+    <!-- Standup Kraft Pouch -->
+    <path d="M142 120 L134 300 C134 316 148 326 166 326 L234 326 C252 326 266 316 266 300 L258 120 Z" fill="url(#kraft)"/>
+    <!-- Zip Top -->
+    <rect x="140" y="114" width="120" height="12" rx="4" fill="#886B47"/>
+    <!-- Leaf Emblem -->
+    <circle cx="200" cy="186" r="28" fill="#FFFFFF"/>
+    <path d="M200 170 C186 178 188 198 200 202 C212 198 214 178 200 170 Z" fill="#43A047"/>
+    <!-- Label -->
+    <rect x="152" y="234" width="96" height="52" rx="8" fill="#FFFFFF"/>
+    <text x="200" y="254" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="900" fill="#2E7D32" text-anchor="middle">VERMICOMPOST</text>
+    <text x="200" y="268" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="8" font-weight="700" fill="#558B2F" text-anchor="middle">100% ORGANIC MANURE</text>
+    <text x="200" y="278" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="7" font-weight="600" fill="#757575" text-anchor="middle">GD GRAMSHAKTI FPC</text>
+  </g>
+</svg>

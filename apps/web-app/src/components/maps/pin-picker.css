@@ -1,0 +1,46 @@
+/* The full-screen map for pinning a door. It is drawn on document.body, so it carries its own colours. */
+.gd-pin {
+  --ink: #0c2b1c;
+  --leaf: #137a3b;
+  --leaf-deep: #0a4d27;
+  --leaf-soft: #e9f6df;
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  color: var(--ink);
+}
+.gd-pin-head { display: flex; align-items: center; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) 12px 8px; }
+.gd-pin-head h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 800; }
+.gd-pin-x { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid #e6ebd8; border-radius: 99px; background: #fff; color: var(--ink); }
+.gd-pin-search { display: flex; gap: 8px; padding: 0 12px 10px; }
+/* 16px text stops the iPhone from zooming in when the box is tapped. */
+.gd-pin-search input { flex: 1; min-width: 0; height: 46px; padding: 0 13px; border: 1px solid #cfd9c4; border-radius: 15px; background: #fff; color: var(--ink); font-size: 16px; }
+
+/* isolation keeps the map library's own stacking order inside this box. */
+.gd-pin-stage { position: relative; flex: 1; min-height: 0; isolation: isolate; }
+.gd-pin-map { position: absolute; inset: 0; background: #e8efe2; }
+.gd-pin-mark { position: absolute; left: 50%; top: 50%; z-index: 800; transform: translate(-50%, -98%); pointer-events: none; filter: drop-shadow(0 5px 4px rgba(0, 0, 0, 0.3)); }
+.gd-pin-dot { position: absolute; left: 50%; top: 50%; z-index: 799; width: 10px; height: 10px; margin: -5px; border-radius: 99px; background: rgba(12, 43, 28, 0.5); pointer-events: none; }
+/* Sits over the map, above the OpenStreetMap credit. */
+.gd-pin-gps { position: absolute; left: 0; right: 0; bottom: 30px; z-index: 1001; display: flex; justify-content: center; pointer-events: none; }
+.gd-pin-gps .gd-btn { pointer-events: auto; background: #fff; color: var(--leaf-deep); border-color: #d3ebc2; box-shadow: 0 10px 22px -10px rgba(12, 43, 28, 0.6); }
+.gd-pin-failed { position: absolute; left: 16px; right: 16px; top: 40%; z-index: 800; margin: 0; text-align: center; font-size: 14px; font-weight: 700; color: #a52939; }
+.gd-pin-places { position: absolute; left: 10px; right: 10px; top: 8px; z-index: 1100; max-height: calc(100% - 16px); overflow-y: auto; border-radius: 16px; background: #fff; box-shadow: 0 16px 36px -14px rgba(12, 43, 28, 0.55); }
+.gd-pin-places p { margin: 0; padding: 14px; font-size: 13.5px; font-weight: 600; }
+.gd-pin-places button { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 11px 14px; border: 0; border-bottom: 1px solid #eef2e6; background: none; color: var(--ink); text-align: left; }
+.gd-pin-places b { font-size: 14px; }
+.gd-pin-places span { font-size: 12px; color: #55705f; }
+
+.gd-pin-foot { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid #e6ebd8; }
+.gd-pin-state { margin: 0; font-size: 13.5px; font-weight: 700; }
+.gd-pin-state.is-in { color: #176b49; }
+.gd-pin-state.is-out { color: #a52939; }
+.gd-pin-note { margin: 0; font-size: 12.5px; font-weight: 600; color: #a52939; }
+
+/* On a wide screen it is a window in the middle, with the rest dimmed. */
+@media (min-width: 720px) {
+  .gd-pin { inset: 4vh auto; left: 50%; width: min(640px, 92vw); transform: translateX(-50%); border-radius: 24px; overflow: hidden; box-shadow: 0 0 0 100vmax rgba(8, 36, 21, 0.6); }
+}

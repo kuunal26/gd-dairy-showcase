@@ -1,0 +1,29 @@
+# Secrets: never commit these (only the *.env.example files are kept)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*serviceAccount*.json
+*service-account*.json
+*adminsdk*.json
+
+# Installed and built files (rebuilt from the source)
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+.turbo/
+.vercel/
+.firebase/
+*.log
+
+# This computer only
+.DS_Store
+.claude/settings.local.json
+tools/local-test/e2e/
+tools/local-test/srv/api/
+tools/local-test/srv/last-create-order.json
+tools/local-test/srv/fake-payments.json
+tools/local-test/emulator/firestore.rules

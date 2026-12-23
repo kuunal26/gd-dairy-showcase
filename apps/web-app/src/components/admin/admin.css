@@ -1,0 +1,16 @@
+/* Admin theme: calm neutrals with GD green. Remaps the old purple used by the inner views. */
+.gd-admin { --g: #137a3b; --g-d: #0f6230; --g-soft: #e8f3ec; background: #f7f8f6; color: #0c2b1c; }
+.gd-admin [class*='bg-[#7C5CE6]'], .gd-admin [class*='bg-[#6355E6]'] { background-color: var(--g) !important; background-image: none !important; }
+.gd-admin [class*='text-[#7C5CE6]'], .gd-admin [class*='text-[#6355E6]'] { color: var(--g) !important; }
+.gd-admin [class*='bg-[#EAE7FB]'], .gd-admin [class*='bg-[#E7E5F8]'], .gd-admin [class*='bg-[#F8F8FC]'], .gd-admin [class*='bg-indigo-'], .gd-admin [class*='bg-purple-'] { background-color: var(--g-soft) !important; }
+.gd-admin [class*='border-[#7C5CE6]'], .gd-admin [class*='focus:border-[#7C5CE6]']:focus { border-color: var(--g) !important; }
+.gd-admin [class*='from-[#'] { background-image: none !important; background-color: var(--g) !important; }
+.gd-admin [class*='text-indigo-'], .gd-admin [class*='text-purple-'] { color: var(--g) !important; }
+.gd-admin [class*='rounded-[28px]'], .gd-admin [class*='rounded-[24px]'], .gd-admin .rounded-3xl { border-radius: 16px !important; }
+.gd-admin [class*='shadow-'] { box-shadow: none !important; }
+.gd-admin .font-black { font-weight: 700 !important; }
+.gd-card-a { background: #fff; border: 1px solid #e6e9e4; border-radius: 16px; }
+.gd-in { width: 100%; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid #dde1da; background: #fff; font-size: 14px; }
+.gd-in:focus { outline: 2px solid var(--g); outline-offset: -1px; }
+.gd-btn-a { height: 40px; padding: 0 16px; border-radius: 10px; background: var(--g); color: #fff; font-size: 14px; font-weight: 600; }
+.gd-btn-a:disabled { opacity: 0.6; }

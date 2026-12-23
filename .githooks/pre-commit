@@ -1,0 +1,23 @@
+#!/bin/sh
+# Stops a commit that would put a secret into git (and from there onto GitHub).
+# Turned on once per copy of the project with:  git config core.hooksPath .githooks
+
+files=$(git diff --cached --name-only --diff-filter=ACMR |
+  grep -iE '(^|/)\.env($|\.)|service-?account.*\.json$|adminsdk.*\.json$|\.pem$|\.p12$' |
+  grep -v '\.env\.example$')
+if [ -n "$files" ]; then
+  echo "Commit stopped. These files hold secrets and must stay out of git:" >&2
+  echo "$files" >&2
+  exit 1
+fi
+
+if git diff --cached -U0 --diff-filter=ACMR | grep '^+' | grep -qE \
+  -e '-----BEGIN [A-Z ]*PRIVATE KEY-----' \
+  -e 'cfsk_[a-z]+_[a-z]+_[A-Za-z0-9]{16,}' \
+  -e '(rzp|sk)_live_[A-Za-z0-9]{10,}' \
+  -e 'EAA[A-Za-z0-9]{60,}' \
+  -e '1000\.[a-f0-9]{30,}\.[a-f0-9]{30,}' \
+  -e 'gh[pousr]_[A-Za-z0-9]{36,}'; then
+  echo "Commit stopped: a secret key or token appears in the changes." >&2
+  exit 1
+fi
